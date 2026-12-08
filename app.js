@@ -380,7 +380,7 @@ function welcome(msg) {
   main.innerHTML = `<div class="welcome"><div class="wel-card">
 <section class="wel-hero"><p class="eyebrow" style="color:#7fe0cb">SURM 601 · University of Jeddah</p><h1>Surgery,<br>read twice,<br>remembered.</h1>
 <p>Every lecture of the course, essentials first: the high-yield points, the images that matter and a ward-round check after every section, all checked against the standard references. The full detail is one tap away when you need it.</p>
-<div class="wel-stats"><div><b>${M.topics.length}</b><span>lectures</span></div><div><b>${nq.toLocaleString()}</b><span>MCQs</span></div><div><b>${nv || '—'}</b><span>consultant questions</span></div></div>
+<div class="wel-stats"><div><b>${M.topics.length}</b><span>lectures</span></div><div><b>${nq.toLocaleString()}</b><span>MCQs</span></div><div><b>${nv ? nv.toLocaleString() : '—'}</b><span>consultant questions</span></div></div>
 <ul class="wel-feat"><li>Your own progress, on every device</li><li>Ranks from Intern to Professor, streaks and badges</li><li>Ward-round mode and an exam simulator</li></ul></section>
 <section class="wel-form"><h2>Start your study profile</h2><p class="muted small" style="margin:0">${CFG.backend ? 'You will get a private link. Open it on your phone or laptop and you continue exactly where you stopped.' : 'Your progress is saved in this browser.'}</p>
 <form id="regf" class="field" style="gap:12px"><label class="field">Your name<input id="regName" required maxlength="40" autocomplete="name" placeholder="e.g. Ahmed"></label><button class="btn pri" type="submit">Create my profile</button><p class="err" id="regErr">${esc(msg || '')}</p></form>
