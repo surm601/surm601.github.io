@@ -1,0 +1,833 @@
+/* SURM 601 study site — app logic (no framework). */
+(() => {
+'use strict';
+const CFG = window.SURM_CONFIG || {};
+const V = CFG.build || 'dev';
+const FINAL = new Date(CFG.final || '2026-12-20T08:00:00+03:00');
+const OSCE = new Date(CFG.osce || '2026-12-24T08:00:00+03:00');
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safe = s => esc(s).replace(/&lt;(\/?)(strong|em|b|i|sub|sup|br)\s*\/?&gt;/g, '<$1$2>').replace(/\n/g, '<br>');
+const LET = 'ABCDE';
+const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pad = n => String(n).padStart(2, '0');
+const dkey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const LS = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { } }
+};
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const ago = ts => { if (!ts) return '–'; const s = (Date.now() - new Date(ts).getTime()) / 1000; if (s < 90) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago'; return Math.round(s / 86400) + ' d ago'; };
+const main = $('#main');
+
+/* ================= data ================= */
+let M = null; const TC = {}, PC = {};
+async function getJSON(u) { const r = await fetch(u + (u.includes('?') ? '&' : '?') + 'v=' + V); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }
+function topic(id) { return TC[id] || (TC[id] = getJSON('data/' + id + '.json').catch(e => { delete TC[id]; throw e; })); }
+function practice(id) { const t = tmeta(id); if (!t || !t.pb) return Promise.resolve([]); return PC[id] || (PC[id] = getJSON('data/practice/' + id + '.json').catch(e => { delete PC[id]; throw e; })); }
+const tmeta = id => M.topics.find(t => t.id === id);
+const mmeta = id => M.modules.find(m => m.id === id);
+const nsec = t => (t.secs && t.secs.length) || 6;
+const uniq = a => { const m = new Map(); a.forEach(x => { if (!m.has(x.id)) m.set(x.id, x); }); return [...m.values()]; };
+const lecQs = d => uniq([].concat(...((d.hy ? d.hy.sections : []).concat(d.sections)).map(s => s.qs)));
+const lecViva = d => uniq(((d.hy && d.hy.viva) || []).concat(d.viva || []));
+const lecRapid = d => uniq(((d.hy && d.hy.rapid) || []).concat(d.rapid || []));
+function normTopics() {   // a lecture whose section layout changed (long → concise) starts its reading ticks again
+  if (!S || !M) return;
+  for (const [id, tp] of Object.entries(S.topics)) { const t = tmeta(id); if (!t || !t.sv || tp.sv === t.sv) continue;
+    if (!tp.sv && t.sv[0] === 'f') { tp.sv = t.sv; continue; }
+    tp.p = []; tp.sv = t.sv; delete tp.r1; delete tp.r2; tp.last = null; }
+}
+const readyTopics = () => M.topics.filter(t => t.ready);
+
+/* ================= per-person store ================= */
+const DEV = LS.get('surm601:dev') || (() => { const d = Math.random().toString(36).slice(2, 10); LS.set('surm601:dev', d); return d; })();
+let CODE = null, S = null;
+const pkey = () => 'surm601:p:' + (CODE || 'local');
+function blank(name) { return { v: 3, name: name || '', created: Date.now(), topics: {}, q: {}, cards: {}, viva: {}, xp: {}, sec: {}, badges: {}, ev: {}, best: { combo: 0 }, set: { goal: 150, t: 0 }, at: Date.now() }; }
+function norm(s) { if (!s || s.v !== 3) return null; const b = blank(s.name); for (const k in b) if (s[k] === undefined) s[k] = b[k]; return s; }
+function loadLocal() { const raw = LS.get(pkey()); if (!raw) return null; try { return norm(JSON.parse(raw)); } catch (e) { return null; } }
+function save() { if (!S) return; S.at = Date.now(); LS.set(pkey(), JSON.stringify(S)); Sync.queue(); }
+function merge(a, b) {
+  a = norm(a) || blank(''); b = norm(b) || blank('');
+  const o = JSON.parse(JSON.stringify(a));
+  o.name = o.name || b.name; o.created = Math.min(a.created || Date.now(), b.created || Date.now());
+  for (const [id, tb] of Object.entries(b.topics)) {
+    const ta = o.topics[id] || (o.topics[id] = { p: [], sv: tb.sv }); const pa = ta.p || [], pb = tb.p || [];
+    const cur = M && tmeta(id) ? tmeta(id).sv : null;
+    if ((ta.sv || '') !== (tb.sv || '')) { if (tb.sv && tb.sv === cur) { ta.p = pb.slice(); ta.sv = tb.sv; } }
+    else ta.p = Array.from({ length: Math.max(pa.length, pb.length) }, (_, i) => Math.max(pa[i] || 0, pb[i] || 0));
+    ta.seen = Math.max(ta.seen || 0, tb.seen || 0);
+    if ((tb.lt || 0) > (ta.lt || 0)) { ta.last = tb.last; ta.lt = tb.lt; }
+    for (const k of ['r1', 'r2']) if (tb[k] && (!ta[k] || tb[k] < ta[k])) ta[k] = tb[k];
+  }
+  for (const k of ['q', 'cards', 'viva']) for (const [id, v] of Object.entries(b[k])) { const c = o[k][id]; if (!c || (v.t || 0) > (c.t || 0)) o[k][id] = v; }
+  for (const k of ['xp', 'sec']) for (const [d, devs] of Object.entries(b[k])) { o[k][d] = o[k][d] || {}; for (const [dv, n] of Object.entries(devs)) o[k][d][dv] = Math.max(o[k][d][dv] || 0, n); }
+  for (const [id, ts] of Object.entries(b.badges)) if (!o.badges[id] || ts < o.badges[id]) o.badges[id] = ts;
+  for (const [k, v] of Object.entries(b.ev)) o.ev[k] = typeof v === 'number' ? Math.max(o.ev[k] || 0, v) : (o.ev[k] || v);
+  o.best.combo = Math.max(o.best.combo || 0, b.best.combo || 0);
+  if ((b.set.t || 0) > (o.set.t || 0)) o.set = b.set;
+  o.at = Math.max(a.at || 0, b.at || 0);
+  return o;
+}
+const TP = id => S.topics[id] || (S.topics[id] = { p: [] });
+
+/* ================= sync with the Google Sheet ================= */
+async function encode(o) {
+  const j = JSON.stringify(o);
+  if (window.CompressionStream) {
+    try {
+      const cs = new Blob([j]).stream().pipeThrough(new CompressionStream('gzip'));
+      const buf = new Uint8Array(await new Response(cs).arrayBuffer()); let b = '';
+      for (let i = 0; i < buf.length; i += 0x8000) b += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+      return 'z:' + btoa(b);
+    } catch (e) { }
+  }
+  return 'j:' + j;
+}
+async function decode(s) {
+  if (!s) return null;
+  if (s.startsWith('j:')) return JSON.parse(s.slice(2));
+  if (s.startsWith('z:')) {
+    const bin = atob(s.slice(2)); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    const ds = new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip')); return JSON.parse(await new Response(ds).text());
+  }
+  return null;
+}
+async function api(a, p, keep) {
+  const body = JSON.stringify(Object.assign({ a }, p || {}));
+  const r = await fetch(CFG.backend, { method: 'POST', body, keepalive: !!keep && body.length < 60000, redirect: 'follow' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+const Sync = {
+  state: 'local', msg: '', timer: null, busy: false, dirty: false,
+  on() { return !!(CFG.backend && CODE); },
+  set(st, msg) { this.state = st; this.msg = msg || ''; paintSync(); },
+  queue() { if (!this.on()) return; this.dirty = true; if (this.state !== 'err') this.set('busy', 'Saving…'); clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 2500); },
+  async flush(keep) {
+    if (!this.on() || this.busy || !this.dirty) return;
+    this.busy = true; this.dirty = false; clearTimeout(this.timer);
+    try {
+      const s = await encode(S); const r = await api('save', { u: CODE, s, sum: summary() }, keep);
+      if (r.ok) this.set('ok'); else { this.set('err', 'Not saved to your account: ' + (r.error || 'error')); }
+    } catch (e) { this.dirty = true; this.set('err', 'Offline · saved on this device, will sync later'); }
+    this.busy = false; if (this.dirty && this.state !== 'err') this.queue();
+  },
+  async pull() {
+    if (!this.on()) return;
+    this.set('busy', 'Loading your progress…');
+    try {
+      const r = await api('load', { u: CODE });
+      if (r.ok) {
+        const remote = r.s ? await decode(r.s) : null;
+        S = merge(S || blank(r.name), norm(remote) || blank(r.name)); S.name = r.name || S.name;
+        LS.set(pkey(), JSON.stringify(S)); this.set('ok'); route(true);
+      } else if (r.error === 'not found') { badLink(); this.set('err', 'Link not recognised'); }
+      else this.set('err', r.error || 'error');
+    } catch (e) { this.set('err', 'Offline · using this device’s copy'); }
+  }
+};
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') Sync.flush(true); });
+setInterval(() => { if (Sync.dirty && !Sync.busy) Sync.flush(); }, 60000);
+function paintSync() {
+  const txt = !CFG.backend || !CODE ? 'Saved on this device' : Sync.state === 'ok' ? 'Synced to your profile' : Sync.state === 'busy' ? (Sync.msg || 'Saving…') : Sync.state === 'err' ? (Sync.msg || 'Not synced') : 'Ready';
+  const cls = !CFG.backend || !CODE ? '' : Sync.state === 'ok' ? 'ok' : Sync.state === 'busy' ? 'busy' : Sync.state === 'err' ? 'err' : '';
+  $$('.syncline, #syncDot').forEach(e => { e.className = (e.id === 'syncDot' ? 'sync ' : 'sync syncline ') + cls; e.textContent = txt; });
+}
+const myLink = () => CODE ? location.origin + location.pathname + '?u=' + CODE : '';
+function ensureUrl() { if (CODE && new URLSearchParams(location.search).get('u') !== CODE) history.replaceState(null, '', location.pathname + '?u=' + CODE + location.hash); }
+
+/* ================= ranks, XP, streaks, badges ================= */
+const RANKS = [[0, 'Intern', 'INT'], [250, 'Resident R1', 'R1'], [700, 'Resident R2', 'R2'], [1400, 'Resident R3', 'R3'], [2400, 'Resident R4', 'R4'],
+  [3800, 'Chief Resident', 'CR'], [5600, 'Fellow', 'FEL'], [8000, 'Consultant', 'CON'], [11000, 'Professor of Surgery', 'PROF']];
+function rankOf(xp) { let i = 0; while (i + 1 < RANKS.length && xp >= RANKS[i + 1][0]) i++; const n = RANKS[i + 1]; return { i, min: RANKS[i][0], name: RANKS[i][1], ab: RANKS[i][2], next: n ? n[0] : null, nextName: n ? n[1] : null }; }
+const sumDev = o => o ? Object.values(o).reduce((a, b) => a + b, 0) : 0;
+const dayXP = d => sumDev(S.xp[d]), daySec = d => sumDev(S.sec[d]);
+const totalXP = () => Object.keys(S.xp).reduce((a, d) => a + dayXP(d), 0);
+function streakInfo() {
+  const d = new Date(); let cur = 0;
+  if (!dayXP(dkey(d))) d.setDate(d.getDate() - 1);
+  while (dayXP(dkey(d)) > 0) { cur++; d.setDate(d.getDate() - 1); }
+  const days = Object.keys(S.xp).filter(k => dayXP(k) > 0).sort(); let best = 0, run = 0, prev = null;
+  for (const k of days) { const t = new Date(k + 'T12:00:00'); run = prev && (t - prev) / 864e5 < 1.5 ? run + 1 : 1; best = Math.max(best, run); prev = t; }
+  return { cur, best: Math.max(best, cur) };
+}
+let combo = 0, xpToast = null, xpToastN = 0, xpToastT = 0;
+function award(n, why) {
+  if (!S || !n) return;
+  const before = totalXP(), d = dkey(), goal = S.set.goal || 150, dBefore = dayXP(d);
+  (S.xp[d] = S.xp[d] || {})[DEV] = (S.xp[d][DEV] || 0) + n;
+  const h = new Date().getHours(); if (h < 4) S.ev.night = 1; else if (h < 7) S.ev.dawn = 1;
+  toastXP(n, why);
+  if (dBefore < goal && dBefore + n >= goal) { S.xp[d][DEV] += 25; setTimeout(() => { toast('🎯 Daily goal reached · +25 XP', 'gold'); confetti(90); }, 400); }
+  const r0 = rankOf(before), r1 = rankOf(totalXP());
+  save(); checkBadges(); paintChrome();
+  if (r1.i > r0.i) setTimeout(() => promote(r1), 700);
+}
+const BADGES = [
+  ['first-cut', '✂️', 'First incision', 'Finish your first section', st => st.secDone >= 1],
+  ['scrubbed', '🧤', 'Scrubbed in', 'Read a whole lecture once', st => st.r1 >= 1],
+  ['second-look', '🔁', 'Second look', 'Read a lecture a second time', st => st.r2 >= 1],
+  ['five', '📚', 'Five down', 'Read five lectures once', st => st.r1 >= 5],
+  ['ward-round', '🩺', 'Ward round', 'Answer 50 questions', st => st.answered >= 50],
+  ['grand-round', '🏛️', 'Grand round', 'Answer 500 questions', st => st.answered >= 500],
+  ['sharp', '🎯', 'Sharp shooter', '10 correct answers in a row', () => S.best.combo >= 10],
+  ['consultant-ok', '👨‍⚕️', 'The consultant nodded', 'Nail 25 consultant questions', st => st.vivaDone >= 25],
+  ['on-call', '🔥', 'On call', 'Study 3 days in a row', st => st.bestStreak >= 3],
+  ['week-call', '📟', 'Week on call', 'Study 7 days in a row', st => st.bestStreak >= 7],
+  ['night', '🌙', 'Night shift', 'Study after midnight', () => !!S.ev.night],
+  ['dawn', '🌅', 'Morning list', 'Study before 7 am', () => !!S.ev.dawn],
+  ['golden', '⏱️', 'Golden hour', 'Earn 300 XP in one day', st => st.bestDay >= 300],
+  ['clean', '🧽', 'Clean slate', 'Fix 20 mistakes', () => (S.ev.fixed || 0) >= 20],
+  ['cards', '⚡', 'Rapid fire', 'Mark 100 recall cards as known', st => st.known >= 100],
+  ['mock', '📝', 'Mock exam', 'Finish a 50-question exam simulation', () => !!S.ev.mock50],
+  ['final-ready', '🏁', 'Final block covered', 'Read every final-block lecture once', st => st.fT > 0 && st.fr1 === st.fT],
+  ['curriculum', '🏆', 'Twice through', 'Read every lecture twice', st => st.r2 === st.total],
+];
+function checkBadges() {
+  const st = stats(); const got = [];
+  for (const [id, icon, name, desc, test] of BADGES) if (!S.badges[id] && test(st)) { S.badges[id] = Date.now(); got.push([icon, name]); }
+  if (got.length) { save(); got.forEach(([i, n], k) => setTimeout(() => { toast(`${i} Badge unlocked · ${n}`, 'gold'); confetti(70); }, 900 + k * 700)); }
+}
+function stats() {
+  let r1 = 0, r2 = 0, fr1 = 0, fT = 0, ready = 0, units = 0, done = 0, secDone = 0;
+  for (const t of M.topics) {
+    const n = nsec(t), p = (S.topics[t.id] || {}).p || []; let c1 = 0, c2 = 0;
+    for (let i = 0; i < n; i++) { if ((p[i] || 0) >= 1) c1++; if ((p[i] || 0) >= 2) c2++; }
+    units += 2 * n; done += c1 + c2; secDone += c1;
+    if (t.ready) { ready++; if (c1 === n) r1++; if (c2 === n) r2++; }
+    if (t.block === 'F') { fT++; if (t.ready && c1 === n) fr1++; }
+  }
+  const qv = Object.values(S.q), answered = qv.length, correct = qv.filter(x => x.c).length;
+  const known = Object.values(S.cards).filter(x => x.k).length, vivaDone = Object.values(S.viva).filter(x => x.s === 2).length;
+  const xp = totalXP(), sk = streakInfo();
+  const daysLeft = Math.max(1, Math.ceil((FINAL - Date.now()) / 864e5));
+  const remaining = units - done, perDay = Math.ceil(remaining / daysLeft);
+  let recent = 0; for (let i = 0; i < 3; i++) { const d = new Date(); d.setDate(d.getDate() - i); recent += daySec(dkey(d)); } recent /= 3;
+  const bestDay = Math.max(0, ...Object.keys(S.xp).map(dayXP));
+  let status = done === 0 ? 'Not started' : recent >= perDay * 0.9 ? 'On track' : `Behind · needs ${perDay}/day`;
+  if (remaining <= 0) status = 'Finished';
+  return { r1, r2, fr1, fT, ready, total: M.topics.length, units, done, secDone, answered, correct, known, vivaDone, xp, streak: sk.cur, bestStreak: sk.best, daysLeft, remaining, perDay, recent, bestDay, status, todaySec: daySec(dkey()), todayXP: dayXP(dkey()) };
+}
+function modStats(mid) {
+  const ts = M.topics.filter(t => t.module === mid); let r1 = 0, r2 = 0;
+  for (const t of ts) { const p = (S.topics[t.id] || {}).p || [], n = nsec(t); if (t.ready && p.filter(x => x >= 1).length >= n) r1++; if (t.ready && p.filter(x => x >= 2).length >= n) r2++; }
+  const ids = new Set(ts.map(t => t.id)); const qs = Object.values(S.q).filter(x => ids.has(x.tid));
+  return { n: ts.length, r1, r2, ans: qs.length, acc: qs.length ? Math.round(100 * qs.filter(x => x.c).length / qs.length) : null };
+}
+function summary() {
+  const st = stats(), r = rankOf(st.xp);
+  const mods = M.modules.map(m => { const s = modStats(m.id); return s.n ? `${m.short || m.title} ${s.r1}/${s.n}${s.acc != null ? ' ' + s.acc + '%' : ''}` : ''; }).filter(Boolean).join(' · ');
+  return { rank: r.name, xp: st.xp, streak: st.streak, r1: st.r1, r2: st.r2, answered: st.answered, correct: st.correct, status: st.status, modules: mods };
+}
+function topicPass(id) { const t = tmeta(id), n = nsec(t), p = (S.topics[id] || {}).p || []; return { n, c1: p.filter(x => x >= 1).length, c2: p.filter(x => x >= 2).length }; }
+function dotCls(id) { const t = tmeta(id); if (!t.ready) return 'dot'; const { n, c1, c2 } = topicPass(id); return c2 >= n ? 'dot p2' : c1 >= n ? 'dot p1' : c1 > 0 ? 'dot part' : 'dot'; }
+
+/* ================= UI helpers ================= */
+function toast(msg, cls) { const e = document.createElement('div'); e.className = 'toast ' + (cls || ''); e.innerHTML = msg; $('#toasts').appendChild(e); setTimeout(() => e.remove(), 2600); return e; }
+function toastXP(n, why) {
+  const now = Date.now();
+  if (xpToast && xpToast.isConnected && now - xpToastT < 1800) { xpToastN += n; } else { xpToastN = n; xpToast = toast(''); }
+  xpToastT = now; xpToast.innerHTML = `<span class="x">+${xpToastN} XP</span>${esc(why || '')}`;
+  clearTimeout(xpToast._t); xpToast._t = setTimeout(() => xpToast && xpToast.remove(), 2400);
+}
+function modal(html, opts = {}) {
+  const m = $('#modal'), c = $('#modalCard'); c.innerHTML = html; m.hidden = false;
+  const close = () => { m.hidden = true; c.innerHTML = ''; if (opts.onclose) opts.onclose(); };
+  m.onclick = e => { if (e.target === m && !opts.sticky) close(); };
+  $$('[data-close]', c).forEach(b => b.addEventListener('click', close));
+  const f = $('input, button', c); if (f) setTimeout(() => f.focus(), 50);
+  return { el: c, close };
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#modal').hidden && !$('#modal [data-sticky]')) { $('#modal').hidden = true; } const z = $('.zoom'); if (z) z.remove(); closeRail(); } });
+function promote(r) { confetti(160); modal(`<div class="insignia">${r.ab}</div><p class="eyebrow">Promotion</p><h2>${esc(r.name)}</h2><p>You have reached ${esc(r.name)}. ${r.next ? `Next: ${esc(r.nextName)} at ${r.next.toLocaleString()} XP.` : 'The top of the ladder.'}</p><button class="btn pri" data-close>Back to work</button>`); }
+function confetti(n = 120) {
+  if (REDUCE) return;
+  const c = document.createElement('canvas'); c.className = 'confetti'; c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio; c.style.width = '100%'; c.style.height = '100%';
+  document.body.appendChild(c); const x = c.getContext('2d'); x.scale(devicePixelRatio, devicePixelRatio);
+  const cols = ['#0f6b5f', '#4fc1ac', '#f6d77a', '#c99316', '#ffffff', '#7fe0cb', '#e86f4d'];
+  const P = Array.from({ length: n }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 200, y: innerHeight * .35, vx: (Math.random() - .5) * 13, vy: -Math.random() * 13 - 4, s: 5 + Math.random() * 6, r: Math.random() * 6, vr: (Math.random() - .5) * .3, c: cols[n % 7 + Math.floor(Math.random() * 7) % 7] }));
+  P.forEach((p, i) => p.c = cols[i % cols.length]);
+  const t0 = performance.now();
+  (function f(t) {
+    x.clearRect(0, 0, innerWidth, innerHeight);
+    for (const p of P) { p.vy += .32; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); }
+    if (t - t0 < 2400) requestAnimationFrame(f); else c.remove();
+  })(t0);
+}
+function ring(pct, size = 64, stroke = 7, label = '', color = 'var(--accent)') {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct || 0));
+  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--ring-bg)" stroke-width="${stroke}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - p)).toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>${label ? `<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central">${label}</text>` : ''}</svg>`;
+}
+const bar = (pct, cls = '') => `<div class="bar ${cls}"><i style="width:${Math.round(Math.max(0, Math.min(1, pct || 0)) * 100)}%"></i></div>`;
+function greet() { const h = new Date().getHours(); return h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
+const firstName = () => (S && S.name ? S.name.split(/\s+/)[0] : '');
+
+/* ================= chrome: rail, top bar ================= */
+function paintChrome() {
+  if (!M) return;
+  const h = location.hash.slice(1) || 'home', cur = /^[tf]-/.test(h) ? h.slice(2).split('/')[0] : '';
+  const f = ($('#search').value || '').toLowerCase().trim();
+  $('#toc').innerHTML = M.modules.map(m => {
+    const ts = M.topics.filter(t => t.module === m.id);
+    const hits = ts.map(t => { if (!f) return [t, null]; const inT = (t.title + ' ' + (t.lecturer || '')).toLowerCase().includes(f); const sh = (t.secs || []).find(s => s.toLowerCase().includes(f)); return inT || sh ? [t, inT ? null : sh] : null; }).filter(Boolean);
+    if (!hits.length) return '';
+    const ms = S ? modStats(m.id) : { r1: 0, n: ts.length };
+    const shut = !f && LS.get('surm601:fold:' + m.id) === '1';
+    return `<div class="mod-g"><button class="mod-h" data-fold="${m.id}" aria-expanded="${!shut}">${esc(m.title)}<span>${ms.r1}/${ms.n}</span></button><ul ${shut ? 'hidden' : ''}>${hits.map(([t, sh]) =>
+      `<li><a href="#t-${t.id}" class="${t.ready ? '' : 'soon'} ${cur === t.id ? 'on' : ''}"><span class="${S ? dotCls(t.id) : 'dot'}"></span><span>${esc(t.title)}${sh ? `<span class="hit">§ ${esc(sh)}</span>` : ''}</span>${t.ready ? (t.block === 'F' ? '<small>F</small>' : '') : '<small>soon</small>'}</a></li>`).join('')}</ul></div>`;
+  }).join('') || '<p class="small muted" style="padding:8px">No match.</p>';
+  const r = h.split('/')[0];
+  $$('.rail-nav a, .tabbar a').forEach(a => a.classList.toggle('on', a.dataset.r === r));
+  if (S) {
+    const xp = totalXP(), rk = rankOf(xp), sk = streakInfo();
+    $('#meMini').innerHTML = `<div class="who">${esc(S.name || 'You')}<span>${rk.ab} · ${xp.toLocaleString()} XP</span></div>${bar(rk.next ? (xp - rk.min) / (rk.next - rk.min) : 1, 'gold')}<div class="small muted">${sk.cur ? `🔥 ${sk.cur}-day streak` : 'Start a streak today'} · today ${dayXP(dkey())}/${S.set.goal} XP</div>`;
+    const tb = $('#tbXp'); tb.hidden = false; tb.textContent = `${sk.cur ? '🔥' + sk.cur + ' · ' : ''}${xp.toLocaleString()} XP`;
+    const nm = Object.values(S.q).filter(x => !x.c).length; $('#nMis').textContent = nm || '';
+  }
+  paintSync();
+}
+function openRail() { $('#rail').classList.add('open'); $('#scrim').hidden = false; $('#menuBtn').setAttribute('aria-expanded', 'true'); }
+function closeRail() { $('#rail').classList.remove('open'); $('#scrim').hidden = true; $('#menuBtn').setAttribute('aria-expanded', 'false'); }
+$('#menuBtn').addEventListener('click', openRail);
+$('#scrim').addEventListener('click', closeRail);
+$('#search').addEventListener('input', paintChrome);
+$('#toc').addEventListener('click', e => {
+  const b = e.target.closest('[data-fold]'); if (!b) return;
+  const ul = b.nextElementSibling, shut = !ul.hidden; ul.hidden = shut; b.setAttribute('aria-expanded', String(!shut)); LS.set('surm601:fold:' + b.dataset.fold, shut ? '1' : '0');
+});
+
+/* ================= question rendering ================= */
+function qHTML(q, num, tid, opt = {}) {
+  const st = opt.fresh ? null : S.q[q.id], done = !!st;
+  return `<div class="q ${done ? 'done' : ''} ${done && !st.c ? 'missed' : ''} ${opt.live === false ? '' : 'live'}" data-id="${esc(q.id)}" data-ans="${q.ans}" data-tid="${esc(tid)}">
+<p class="stem"><b>${num}</b>${safe(q.stem)}</p>
+<div class="opts">${q.opts.map((o, i) => `<button class="opt ${i === q.ans ? 'key' : ''} ${done && i === q.ans ? 'right' : ''} ${done && i === st.a && !st.c ? 'wrong' : ''}" data-i="${i}"><i>${LET[i]}</i><span>${safe(o)}</span></button>`).join('')}</div>
+<div class="exp"><b>Answer ${LET[q.ans]}.</b> ${safe(q.exp)}</div>
+${opt.from ? `<p class="from">From <a href="#t-${esc(tid)}">${esc(tmeta(tid).title)}</a></p>` : ''}
+${done && opt.live !== false ? '<div class="qtools"><button class="btn sm ghost retry">Try again</button></div>' : ''}</div>`;
+}
+function record(q, i, tid) {
+  const prev = S.q[q.id], c = i === q.ans ? 1 : 0;
+  S.q[q.id] = { a: i, c, n: (prev ? prev.n : 0) + 1, t: Date.now(), tid };
+  if (c) { combo++; if (combo > (S.best.combo || 0)) S.best.combo = combo; } else combo = 0;
+  if (prev && !prev.c && c) S.ev.fixed = (S.ev.fixed || 0) + 1;
+  const xp = !prev ? (c ? 5 : 1) : (c ? 2 : 0);
+  if (xp) award(xp, c ? (combo >= 3 ? `Correct · ${combo} in a row` : 'Correct') : 'Answered'); else { save(); paintChrome(); }
+  return c;
+}
+function revealQ(box, i) {
+  const a = +box.dataset.ans; box.classList.add('done'); if (i !== a) box.classList.add('missed');
+  $$('.opt', box)[a].classList.add('right'); if (i !== a) $$('.opt', box)[i].classList.add('wrong');
+}
+function liveQClick(e) {
+  const box = e.target.closest('.q.live'); if (!box) return false;
+  if (e.target.closest('.retry')) { delete S.q[box.dataset.id]; save(); box.classList.remove('done', 'missed'); $$('.opt', box).forEach(o => o.classList.remove('right', 'wrong')); e.target.closest('.qtools').remove(); paintChrome(); return true; }
+  const b = e.target.closest('.opt'); if (!b || box.classList.contains('done')) return !!b;
+  const i = +b.dataset.i, q = { id: box.dataset.id, ans: +box.dataset.ans };
+  record(q, i, box.dataset.tid); revealQ(box, i);
+  box.insertAdjacentHTML('beforeend', '<div class="qtools"><button class="btn sm ghost retry">Try again</button></div>');
+  return true;
+}
+
+/* ================= viva (consultant's questions) ================= */
+const VSTAT = ['Missed', 'Partly', 'Nailed'];
+function vivaHTML(v, tid, opt = {}) {
+  const st = S.viva[v.id];
+  return `<div class="vq ${opt.open ? 'open' : ''}" data-id="${esc(v.id)}" data-tid="${esc(tid)}">
+<div class="vh"><span class="who" aria-hidden="true">Dr</span><div><span class="vt ${v.type === 'practical' ? 'pr' : ''}">${v.type === 'practical' ? 'Practical' : 'Theory'}${opt.from ? ' · ' + esc(tmeta(tid).title) : ''}</span><p>${safe(v.q)}</p></div>${st ? `<span class="vstat s${st.s}">${VSTAT[st.s]}</span>` : ''}</div>
+${opt.open ? '' : '<div class="vbtns"><button class="btn sm reveal">Show the model answer</button></div>'}
+<div class="va">${v.a}</div>
+<div class="rate"><span class="small muted">How did you answer?</span>${[0, 1, 2].map(s => `<button class="btn sm ${st && st.s === s ? 'on' : ''}" data-s="${s}">${VSTAT[s]}</button>`).join('')}</div></div>`;
+}
+function rateViva(box, s) {
+  const id = box.dataset.id, prev = S.viva[id];
+  S.viva[id] = { s, t: Date.now(), tid: box.dataset.tid };
+  if (!prev) award([1, 2, 4][s], s === 2 ? 'The consultant nodded' : s === 1 ? 'Partly there' : 'Noted for review'); else { save(); paintChrome(); }
+  $$('.rate .btn', box).forEach(b => b.classList.toggle('on', +b.dataset.s === s));
+  const old = $('.vstat', box); const tag = `<span class="vstat s${s}">${VSTAT[s]}</span>`;
+  if (old) old.outerHTML = tag; else $('.vh', box).insertAdjacentHTML('beforeend', tag);
+  checkBadges();
+}
+
+/* ================= global clicks ================= */
+document.addEventListener('click', e => {
+  const ab = e.target.closest('abbr'); const pop = $('#pop');
+  if (ab) { pop.textContent = ab.textContent + ' — ' + ab.dataset.a; pop.hidden = false; const r = ab.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left)) + 'px'; pop.style.top = (r.bottom + 8 + pop.offsetHeight > innerHeight ? r.top - pop.offsetHeight - 8 : r.bottom + 8) + 'px'; return; }
+  if (!pop.hidden) pop.hidden = true;
+  if (liveQClick(e)) return;
+  const im = e.target.closest('figure img'); if (im) { const z = document.createElement('div'); z.className = 'zoom'; z.innerHTML = `<img src="${im.getAttribute('src')}" alt="">`; z.addEventListener('click', () => z.remove()); document.body.appendChild(z); return; }
+  const vb = e.target.closest('.vq'); if (vb && !vb.closest('.runner')) {
+    if (e.target.closest('.reveal')) { vb.classList.add('open'); e.target.closest('.vbtns').remove(); return; }
+    const rb = e.target.closest('.rate .btn'); if (rb) { rateViva(vb, +rb.dataset.s); return; }
+  }
+  const rc = e.target.closest('.rc'); if (rc) {
+    if (!rc.classList.contains('flip')) rc.classList.add('flip');
+    else { const k = !rc.classList.contains('known'); rc.classList.toggle('known', k); const prev = S.cards[rc.dataset.id]; S.cards[rc.dataset.id] = { k: k ? 1 : 0, t: Date.now() }; if (k && !prev) award(2, 'Card known'); else { save(); paintChrome(); } }
+    return;
+  }
+  const mk = e.target.closest('.mark'); if (mk) { markSection(mk.dataset.tid, +mk.dataset.i, +mk.dataset.pass); return; }
+  const jp = e.target.closest('[data-jump]'); if (jp) { e.preventDefault(); const s = document.getElementById(jp.dataset.jump); if (s) s.scrollIntoView({ behavior: REDUCE ? 'auto' : 'smooth' }); closeRail(); }
+});
+window.addEventListener('scroll', () => { const p = $('#pop'); if (!p.hidden) p.hidden = true; }, { passive: true });
+
+/* ================= welcome & profiles ================= */
+function welcome(msg) {
+  document.body.classList.add('bare');
+  const R = readyTopics(), nq = R.reduce((a, t) => a + (t.nq || 0), 0) + M.topics.reduce((a, t) => a + (t.pb || 0), 0), nv = R.reduce((a, t) => a + (t.nv || 0), 0);
+  main.innerHTML = `<div class="welcome"><div class="wel-card">
+<section class="wel-hero"><p class="eyebrow" style="color:#7fe0cb">SURM 601 · University of Jeddah</p><h1>Surgery,<br>read twice,<br>remembered.</h1>
+<p>Every lecture of the course, essentials first: the high-yield points, the images that matter and a ward-round check after every section, all checked against the standard references. The full detail is one tap away when you need it.</p>
+<div class="wel-stats"><div><b>${M.topics.length}</b><span>lectures</span></div><div><b>${nq.toLocaleString()}</b><span>MCQs</span></div><div><b>${nv || '—'}</b><span>consultant questions</span></div></div>
+<ul class="wel-feat"><li>Your own progress, on every device</li><li>Ranks from Intern to Professor, streaks and badges</li><li>Ward-round mode and an exam simulator</li></ul></section>
+<section class="wel-form"><h2>Start your study profile</h2><p class="muted small" style="margin:0">${CFG.backend ? 'You will get a private link. Open it on your phone or laptop and you continue exactly where you stopped.' : 'Your progress is saved in this browser.'}</p>
+<form id="regf" class="field" style="gap:12px"><label class="field">Your name<input id="regName" required maxlength="40" autocomplete="name" placeholder="e.g. Ahmed"></label><button class="btn pri" type="submit">Create my profile</button><p class="err" id="regErr">${esc(msg || '')}</p></form>
+${CFG.backend ? `<div class="or">already have a personal link?</div><form id="codef" class="row"><input id="codeIn" class="field" style="flex:1;font:16px var(--display);padding:12px;border-radius:11px;border:1px solid var(--line);background:var(--bg);color:var(--fg)" placeholder="Paste your link or code"><button class="btn" type="submit">Open</button></form>` : ''}
+</section></div></div>`;
+  $('#regf').addEventListener('submit', async e => {
+    e.preventDefault(); const name = $('#regName').value.trim(); if (!name) return;
+    const btn = $('#regf button'); btn.disabled = true; btn.textContent = 'Creating…';
+    if (CFG.backend) {
+      try { const r = await api('register', { name }); if (!r.ok) throw new Error(r.error); CODE = r.code; LS.set('surm601:active', CODE); S = blank(r.name); save(); ensureUrl(); document.body.classList.remove('bare'); route(); setTimeout(() => linkModal(true), 300); }
+      catch (err) { btn.disabled = false; btn.textContent = 'Create my profile'; $('#regErr').textContent = 'Could not reach the server. Check your connection and try again.'; }
+    } else { CODE = null; S = blank(name); save(); document.body.classList.remove('bare'); route(); }
+  });
+  const cf = $('#codef'); if (cf) cf.addEventListener('submit', e => {
+    e.preventDefault(); const v = $('#codeIn').value.trim(); const m = v.match(/[?&]u=([a-z0-9]{8,20})/) || v.match(/^([a-z0-9]{8,20})$/);
+    if (!m) { $('#regErr').textContent = 'That does not look like a personal link.'; return; }
+    location.href = location.pathname + '?u=' + m[1] + '#home';
+  });
+}
+function badLink() {
+  modal(`<div class="big">🔗</div><h2>This link isn’t recognised</h2><p>The personal link may be incomplete. Ask the person who shared the site for the main link, or create your own profile.</p><div class="row" style="justify-content:center"><button class="btn pri" id="mkNew">Create my own profile</button></div>`, { sticky: true });
+  $('#mkNew').onclick = () => { LS.del('surm601:active'); location.href = location.pathname + '#home'; };
+}
+async function qrSVG(text) {
+  if (!window.qrcode) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  const q = window.qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+}
+function linkModal(first) {
+  const L = myLink();
+  const m = modal(`${first ? '<div class="big">🎉</div>' : ''}<p class="eyebrow">${first ? 'Welcome, ' + esc(firstName()) : 'Your personal link'}</p><h2>${first ? 'Your profile is ready' : 'Open your progress anywhere'}</h2>
+<p>Keep this link. It is yours only: open it on your phone or laptop and you continue where you stopped. Don’t share it — share the main site link instead.</p>
+<div class="linkbox"><code>${esc(L)}</code><button class="btn sm" id="cpL">Copy</button></div>
+<div style="display:grid;place-items:center;margin:16px 0"><div class="qr" id="qrBox"><span class="small muted">QR…</span></div><span class="small muted" style="margin-top:6px">Scan with your phone camera</span></div>
+<p class="small">On iPhone: open the link in Safari → Share → <b>Add to Home Screen</b> for an app icon.</p><button class="btn pri" data-close>Start studying</button>`);
+  $('#cpL').onclick = async () => { try { await navigator.clipboard.writeText(L); toast('Link copied'); } catch (e) { toast('Select the link and copy it'); } };
+  qrSVG(L).then(svg => { const b = $('#qrBox'); if (b) b.innerHTML = svg; }).catch(() => { const b = $('#qrBox'); if (b) b.remove(); });
+}
+let syncBusy = false;
+async function enableSync() {
+  if (!CFG.backend || CODE || syncBusy) return;
+  syncBusy = true;
+  try {
+    const r = await api('register', { name: S.name || 'Student' }); if (!r.ok) throw 0;
+    const local = S; LS.del(pkey()); CODE = r.code; LS.set('surm601:active', CODE); S = local; save(); ensureUrl(); Sync.dirty = true; Sync.flush(); linkModal(true); route();
+  } catch (e) { toast('Could not reach the server'); }
+  finally { syncBusy = false; }
+}
+
+/* ================= router ================= */
+let cleanup = [];
+function clearPage() { cleanup.forEach(f => { try { f(); } catch (e) { } }); cleanup = []; $('#readbar i').style.width = '0'; }
+async function route(soft) {
+  if (!M) return;
+  const h = decodeURIComponent(location.hash.slice(1)) || 'home';
+  if (h === 'admin') { document.body.classList.remove('bare'); clearPage(); main.innerHTML = adminView(); bindAdmin(); paintChrome(); return; }
+  if (!S) { clearPage(); welcome(); return; }
+  document.body.classList.remove('bare');
+  const isT = /^[tf]-/.test(h); normTopics();
+  if (soft && isT) { paintChrome(); return; }      // don't yank the reader when sync arrives
+  if (soft && (h === 'exam' || h === 'round' || h === 'cards') && RUN) { paintChrome(); return; }
+  clearPage(); closeRail(); RUN = null;
+  const keepScroll = soft ? scrollY : 0;
+  try {
+    if (isT) { const [id, s] = h.slice(2).split('/'); await topicView(id, s, h[0] === 'f'); }
+    else if (h === 'round') roundSetup();
+    else if (h === 'exam') examSetup();
+    else if (h === 'cards') cardsSetup();
+    else if (h === 'mistakes') await mistakesView();
+    else if (h === 'me') meView();
+    else homeView();
+  } catch (err) { console.error(err); main.innerHTML = `<div class="col"><div class="ph"><h1>Couldn’t open this page</h1><p class="lead">Check your connection and reload.</p></div></div>`; }
+  paintChrome();
+  const t = isT ? tmeta(h.slice(2).split('/')[0]) : null;
+  $('#tbTitle').textContent = t ? t.title : ({ round: 'Ward round', exam: 'Exam simulator', cards: 'Rapid recall', mistakes: 'My mistakes', me: 'My progress' }[h] || 'SURM 601');
+  if (!isT || !h.includes('/')) window.scrollTo(0, keepScroll);
+}
+window.addEventListener('hashchange', () => route());
+
+/* ================= dashboard ================= */
+function nextUp(k = 4) {
+  const out = [];
+  const order = readyTopics().map((t, k) => { const { n, c1, c2 } = topicPass(t.id), seen = (S.topics[t.id] || {}).seen || 0; const started = (c1 > 0 && c1 < n) || (c1 >= n && c2 > 0 && c2 < n); return { t, k, w: started ? -seen : k }; }).sort((a, b) => (a.w < 0 || b.w < 0) ? a.w - b.w : a.k - b.k).map(x => x.t);
+  for (const pass of [1, 2]) for (const t of order) {
+    const p = (S.topics[t.id] || {}).p || [];
+    if (pass === 2 && p.filter(x => x >= 1).length < nsec(t)) continue;
+    for (let i = 0; i < nsec(t) && out.length < k; i++) if ((p[i] || 0) < pass) out.push({ t, i, pass });
+    if (out.length >= k) return out;
+  }
+  return out;
+}
+function heatmap(weeks = 14) {
+  const end = new Date(); end.setHours(12, 0, 0, 0); const start = new Date(end); start.setDate(end.getDate() - end.getDay() - 7 * (weeks - 1));
+  const lv = x => x <= 0 ? 0 : x < 40 ? 1 : x < 120 ? 2 : x < 250 ? 3 : 4; let cells = '';
+  for (let i = 0; i < weeks * 7; i++) { const d = new Date(start); d.setDate(start.getDate() + i); const k = dkey(d), x = dayXP(k), fut = d > end;
+    cells += `<i class="${fut ? 'fut' : 'h' + lv(x)} ${k === dkey() ? 'today' : ''}" title="${k}: ${x} XP, ${daySec(k)} sections"></i>`; }
+  return `<div class="heat" role="img" aria-label="Study activity over the last ${weeks} weeks">${cells}</div><div class="heat-leg">Less <i style="background:var(--sunk)"></i><i style="background:color-mix(in srgb,var(--accent) 28%,var(--sunk))"></i><i style="background:color-mix(in srgb,var(--accent) 52%,var(--sunk))"></i><i style="background:color-mix(in srgb,var(--accent) 76%,var(--sunk))"></i><i style="background:var(--accent)"></i> More</div>`;
+}
+function homeView() {
+  const st = stats(), rk = rankOf(st.xp), now = Date.now();
+  const dF = Math.max(0, Math.ceil((FINAL - now) / 864e5)), dO = Math.max(0, Math.ceil((OSCE - now) / 864e5));
+  const goal = S.set.goal || 150, nx = nextUp(4);
+  const last = Object.entries(S.topics).filter(([k, v]) => v.seen && tmeta(k) && tmeta(k).ready).sort((a, b) => b[1].seen - a[1].seen)[0];
+  const lt = last && tmeta(last[0]);
+  const mis = Object.values(S.q).filter(x => !x.c).length;
+  const acc = st.answered ? st.correct / st.answered : 0;
+  main.innerHTML = `<div class="wrap">
+<section class="hero">
+ <div class="hero-top"><div><p class="hello">${greet()}${firstName() ? ', ' + esc(firstName()) : ''}</p><h1>${st.done === 0 ? 'Let’s scrub in.' : st.status === 'On track' ? 'You’re on track.' : st.status === 'Finished' ? 'Course complete.' : 'Keep the pace up.'}</h1>
+  <div class="rankline"><span class="insignia">${rk.ab}</span><div><b>${esc(rk.name)}</b>${st.xp.toLocaleString()} XP${rk.next ? ` · ${(rk.next - st.xp).toLocaleString()} to ${esc(rk.nextName)}` : ''}</div></div>
+  <div class="xpbar">${bar(rk.next ? (st.xp - rk.min) / (rk.next - rk.min) : 1)}<small><span>${esc(rk.ab)}</span><span>${rk.next ? esc(RANKS[rk.i + 1][2]) : '★'}</span></small></div></div>
+  <div class="count"><b>${dF}</b><span>days to the final · ${FINAL.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><div class="osce">OSCE in ${dO} days</div></div></div>
+ <div class="hero-stats">
+  <div class="hs"><span class="flame ${st.streak ? '' : 'off'}">🔥</span><div><span class="big">${st.streak}</span><small>day streak · best ${st.bestStreak}</small></div></div>
+  <div class="hs">${ring(st.todayXP / goal, 46, 6, '', '#ffffff')}<div><span class="big">${st.todayXP}</span><small>of ${goal} XP today</small></div></div>
+  <div class="hs">${ring(st.done / st.units, 46, 6, '', '#f6d77a')}<div><span class="big">${Math.round(100 * st.done / st.units)}%</span><small>of both readings done</small></div></div>
+  <div class="hs">${ring(acc, 46, 6, '', '#7fe0cb')}<div><span class="big">${st.answered ? Math.round(100 * acc) + '%' : '–'}</span><small>${st.answered} questions answered</small></div></div>
+ </div>
+</section>
+${CFG.backend && !CODE ? `<div class="card" style="margin-top:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div style="flex:1"><b class="ui">Turn on sync</b><p class="small muted" style="margin:2px 0 0">Get a personal link so your progress follows you to every device.</p></div><button class="btn pri" id="goSync">Get my link</button></div>` : ''}
+<div class="grid2">
+ <section class="card"><div class="plan-top"><div><h2>Today’s plan</h2><p class="sub" style="margin:0">${st.remaining > 0 ? `To finish both readings by the final: about <b>${Math.max(1, Math.round(st.perDay / (st.units / 2 / st.total)))} lecture readings</b> a day (≈${st.perDay} sections). Today: ${st.todaySec} sections.` : 'Both readings done. Now drill the questions.'}</p></div>${ring(st.todaySec / Math.max(1, st.perDay), 74, 8, `${st.todaySec}/${st.perDay}`)}</div>
+  ${nx.length ? `<ul class="nextlist">${nx.map(x => `<li><a href="#t-${x.t.id}/s${x.i}"><span class="pass">${x.pass === 1 ? '1st' : '2nd'}</span><span>${esc(x.t.secs[x.i])}<small>${esc(x.t.title)}</small></span><span class="go">→</span></a></li>`).join('')}</ul>` : ''}
+  <div class="row" style="margin-top:14px">${lt ? `<a class="btn pri" href="#t-${lt.id}${last[1].last ? '/' + last[1].last : ''}">Continue: ${esc(lt.title)}</a>` : nx[0] ? `<a class="btn pri" href="#t-${nx[0].t.id}">Start reading</a>` : ''}<a class="btn" href="#round">🩺 Ward round</a>${mis ? `<a class="btn" href="#mistakes">↺ ${mis} mistakes</a>` : ''}</div>
+ </section>
+ <section class="card"><h2>Where you stand</h2><p class="sub">${st.ready} of ${st.total} lectures are written so far; the rest appear as they are finished.</p>
+  <div class="mstats">
+   <div class="mstat"><div class="lbl">First reading<b>${st.r1}/${st.total}</b></div>${bar(st.r1 / st.total)}</div>
+   <div class="mstat"><div class="lbl">Second reading<b>${st.r2}/${st.total}</b></div>${bar(st.r2 / st.total, 'gold')}</div>
+   <div class="mstat"><div class="lbl">Final-block lectures<b>${st.fr1}/${st.fT}</b></div>${bar(st.fr1 / Math.max(1, st.fT))}</div>
+   <div class="mstat"><div class="lbl">Consultant questions nailed<b>${st.vivaDone}</b></div>${bar(st.vivaDone / Math.max(1, readyTopics().reduce((a, t) => a + (t.nv || 0), 0)), 'gold')}</div>
+  </div>
+  <h2 style="margin-top:20px;font-size:16px">Study log</h2>${heatmap()}
+ </section>
+</div>
+<div class="sec-h"><h2>The course</h2><span class="small muted"><span class="dot"></span> not read · <span class="dot p1"></span> once · <span class="dot p2"></span> twice</span></div>
+<div class="mods">${M.modules.map(m => { const ts = M.topics.filter(t => t.module === m.id); if (!ts.length) return ''; const ms = modStats(m.id);
+  return `<section class="mod"><h3>${esc(m.title)}<span>${ms.r1}/${ms.n} read${ms.acc != null ? ' · ' + ms.acc + '%' : ''}</span></h3><div class="dualbar">${bar(ms.r1 / ms.n)}${bar(ms.r2 / ms.n, 'b2')}</div><ul>${ts.map(t => {
+    const mine = Object.values(S.q).filter(x => x.tid === t.id), a = mine.length ? Math.round(100 * mine.filter(x => x.c).length / mine.length) : null;
+    return `<li><a href="#t-${t.id}" class="${t.ready ? '' : 'soon'}"><span class="${dotCls(t.id)}"></span><b>${esc(t.title)}</b><span>${!t.ready ? '<span class="chip">soon</span>' : a != null ? `<span class="chip ${a >= 70 ? 'acc' : 'low'}">${a}%</span>` : t.block === 'F' ? '<span class="chip f">final</span>' : ''}</span></a></li>`; }).join('')}</ul></section>`; }).join('')}</div>
+<div class="sec-h"><h2>Badges</h2><span class="small muted">${Object.keys(S.badges).length}/${BADGES.length}</span></div>
+<div class="badges">${BADGES.map(([id, icon, name, desc]) => `<div class="badge ${S.badges[id] ? '' : 'locked'}"><div class="bi">${icon}</div><b>${esc(name)}</b><small>${esc(desc)}</small></div>`).join('')}</div>
+<p class="foot">Written from the UJ SURM 601 lecture slides and study guide, checked against Bailey &amp; Love 28e, Schwartz 11e, Sabiston 21e, ATLS and current guidelines. Where a slide disagrees with the reference, the page gives the reference version and names it.</p>
+</div>`;
+  const gs = $('#goSync'); if (gs) gs.onclick = enableSync;
+}
+
+/* ================= lecture reader ================= */
+function passBoxes(id) {
+  const { n, c1, c2 } = topicPass(id);
+  return `<div class="pass ${c1 >= n ? 'done' : ''}"><div class="lbl">First reading<b>${c1}/${n}</b></div>${bar(c1 / n)}</div><div class="pass p2 ${c2 >= n ? 'done' : ''}"><div class="lbl">Second reading<b>${c2}/${n}</b></div>${bar(c2 / n, 'gold')}</div>`;
+}
+function markHTML(id, i) {
+  const tp = TP(id), p = tp.p[i] || 0, { n, c1 } = topicPass(id);
+  if (p >= 2) return `<button class="btn sm done" disabled>✓✓ Read twice</button><span class="sp"></span><span class="muted">Section complete</span>`;
+  if (p === 1 && c1 < n) return `<button class="btn sm done" disabled>✓ Read once</button><span class="sp"></span><span class="muted">The second reading opens when you finish this lecture once</span>`;
+  if (p === 1) return `<button class="btn sm mark" data-tid="${id}" data-i="${i}" data-pass="2">✓✓ Mark second reading · +10 XP</button><span class="sp"></span><span class="muted">Second reading</span>`;
+  return `<button class="btn pri sm mark" data-tid="${id}" data-i="${i}" data-pass="1">✓ Mark section read · +15 XP</button><span class="sp"></span><span class="muted">First reading</span>`;
+}
+function tickCls(id, i) { const p = (TP(id).p[i] || 0); return p >= 2 ? 'tick t2' : p >= 1 ? 'tick t1' : 'tick'; }
+function markSection(id, i, pass) {
+  const tp = TP(id); if ((tp.p[i] || 0) >= pass) return; tp.sv = tmeta(id).sv;
+  const before = topicPass(id); tp.p[i] = pass; const d = dkey(); (S.sec[d] = S.sec[d] || {})[DEV] = (S.sec[d][DEV] || 0) + 1;
+  award(pass === 1 ? 15 : 10, pass === 1 ? 'Section read' : 'Second reading');
+  const after = topicPass(id), t = tmeta(id);
+  const finished = (pass === 1 && before.c1 < after.n && after.c1 >= after.n) || (pass === 2 && before.c2 < after.n && after.c2 >= after.n);
+  if (finished) { tp['r' + pass] = Date.now(); setTimeout(() => { award(50, pass === 1 ? 'Lecture read' : 'Lecture read twice'); confetti(150);
+    const nx = nextUp(1)[0]; modal(`<div class="big">${pass === 1 ? '🧤' : '🏅'}</div><p class="eyebrow">${pass === 1 ? 'First reading complete' : 'Second reading complete'}</p><h2>${esc(t.title)}</h2><p>${pass === 1 ? 'Every section read once. The second reading is now open for this lecture.' : 'Read twice. Now test it in the exam simulator and on the ward round.'}</p><div class="row" style="justify-content:center">${nx ? `<a class="btn pri" href="#t-${nx.t.id}/s${nx.i}" data-close>Next: ${esc(nx.t.title)}</a>` : ''}<a class="btn" href="#round" data-close>Ward round</a></div>`); }, 500); }
+  $$('.markrow').forEach(r => { r.innerHTML = markHTML(id, +r.dataset.i); });
+  const pb = $('#passbox'); if (pb) pb.innerHTML = passBoxes(id);
+  $$('.otp a[data-jump]').forEach((a, k) => { const tk = $('.tick', a); if (tk) tk.className = tickCls(id, k); });
+  save(); paintChrome();
+}
+let showAll = LS.get('surm601:showall') === '1';
+async function topicView(id, jump, wantFull) {
+  const t = tmeta(id);
+  if (!t) { main.innerHTML = `<div class="col"><div class="ph"><h1>Not found</h1></div></div>`; return; }
+  if (!t.ready) {
+    main.innerHTML = `<div class="col"><div class="lec-head"><div class="chips"><span class="chip">${esc(mmeta(t.module).title)}</span>${t.block === 'F' ? '<span class="chip f">Final block</span>' : ''}</div><h1>${esc(t.title)}</h1><div class="meta">${t.lecturer ? `<span><b>${esc(t.lecturer)}</b></span>` : ''}</div></div>
+<div class="card" style="margin-top:20px"><h2>Being written now</h2><p class="sub">This lecture is in preparation and appears here as soon as it passes its checks.</p>${t.pb ? `<a class="btn" href="#exam">Practise its ${t.pb} bank questions in the exam simulator</a>` : ''}</div></div>`;
+    return;
+  }
+  main.innerHTML = `<div class="loading"><div class="pulse"></div><p>Opening ${esc(t.title)}…</p></div>`;
+  const d = await topic(id); const tp = TP(id); tp.seen = Date.now();
+  const R = readyTopics(), ix = R.findIndex(x => x.id === id), pv = R[ix - 1], nx = R[ix + 1];
+  const conc = !!d.hy && !wantFull, full = !!d.hy && wantFull, V = conc ? d.hy : d, secsV = V.sections, base = conc || !d.hy ? 't-' : 'f-';
+  const mins = Math.max(5, Math.round(((full ? t.fwords : t.words) || 3000) / (conc ? 170 : 190))); let qn = 0;
+  const nQ = conc ? secsV.reduce((n, s) => n + s.qs.length, 0) : t.nq;
+  const pb = t.pb ? await practice(id).catch(() => []) : [];
+  main.innerHTML = `<div class="reader ${showAll ? 'showall' : ''}" id="reader"><article id="art">
+<header class="lec-head"><div class="chips"><span class="chip">${esc(mmeta(t.module).title)}</span>${t.block === 'F' ? '<span class="chip f">Final block</span>' : ''}<span class="chip ref">Checked against references</span>${conc ? '<span class="chip ess">Essentials</span>' : ''}${full ? '<span class="chip full">Full detail · التفصيل الكامل</span>' : ''}</div>
+<h1>${esc(d.title)}</h1><div class="meta">${d.lecturer ? `<span><b>${esc(d.lecturer)}</b></span>` : ''}<span>${esc(d.source)}</span><span>~${mins} min</span><span>${nQ} MCQs</span>${V.viva && V.viva.length ? `<span>${V.viva.length} consultant questions</span>` : ''}</div></header>
+${full ? `<a class="fullbar" href="#t-${id}"><b>← Back to the essentials</b><span>You are in the full detail. Your reading ticks live on the essentials page.</span></a>` : `<div class="passbox" id="passbox">${passBoxes(id)}</div>`}
+${conc ? `<div class="bigpic"><p class="eyebrow">The big picture</p>${d.hy.big}</div>` : `<p class="summary">${safe(d.summary)}</p>`}
+<div class="studybar"><label class="toggle"><input type="checkbox" id="saT" ${showAll ? 'checked' : ''}> Show all answers</label><a class="btn sm ghost" href="#${base}${id}" data-jump="viva">🩺 Consultant’s questions</a>${conc && t.full ? `<a class="btn sm fullbtn" href="#f-${id}">📖 التفصيل الكامل</a>` : ''}<span class="sp"></span><span class="muted small" id="where"></span></div>
+${secsV.map((s, i) => `<section class="lsec ${/^at the bedside/i.test(s.title) ? 'bedside' : ''}" id="s${i}"><h2><span class="n">${/^at the bedside/i.test(s.title) ? '🩺' : i + 1}</span><span>${esc(s.title)}</span></h2><div class="body">${s.html}</div>
+${s.qs.length ? `<div class="qblock"><header>Ward-round check<span>${s.qs.length} question${s.qs.length > 1 ? 's' : ''}</span></header>${s.qs.map(q => qHTML(q, ++qn, id)).join('')}</div>` : ''}
+${full ? '' : `<div class="markrow" data-i="${i}">${markHTML(id, i)}</div>`}</section>`).join('')}
+${conc && d.hy.lock.length ? `<section class="lsec lockin" id="lock"><h2><span class="n">🔒</span><span>Lock it in</span></h2><p class="muted small">Say each line out loud. If one doesn’t come back, reopen its section.</p><ol class="lockl">${d.hy.lock.map(x => `<li>${x}</li>`).join('')}</ol></section>` : ''}
+${V.viva && V.viva.length ? `<section class="lsec" id="viva"><h2><span class="n">Dr</span><span>The consultant’s questions</span></h2><p class="muted small">What you’ll be asked on the round, in clinic or in the OSCE. Answer out loud first, then open the model answer and grade yourself.</p><div class="viva">${V.viva.map(v => vivaHTML(v, id)).join('')}</div></section>` : ''}
+<section class="lsec" id="rapid"><h2><span class="n">⚡</span><span>Rapid recall</span></h2><p class="muted small">Tap a card to see the answer, tap again to mark it known.</p><div class="cards">${V.rapid.map(c => { const k = S.cards[c.id]; return `<button class="rc ${k && k.k ? 'known' : ''}" data-id="${esc(c.id)}"><span>${safe(c.q)}</span><span class="a">${safe(c.a)}</span></button>`; }).join('')}</div></section>
+${conc && t.full ? `<a class="fullcta" href="#f-${id}"><span class="ic">📖</span><span><b>التفصيل الكامل · Full detail</b><small>The complete lecture: every slide figure, the long explanations, all ${t.nq} MCQs and ${t.nv} consultant questions. Open it when a point needs more depth.</small></span><span class="go">→</span></a>` : ''}
+${pb.length ? `<details class="more" id="pbank"><summary>Extra practice · ${pb.length} questions from the course bank</summary><div class="inner">${pb.map((q, k) => qHTML(q, 'P' + (k + 1), id)).join('')}</div></details>` : ''}
+${Object.keys(d.abbr || {}).length ? `<details class="more"><summary>Abbreviations · ${Object.keys(d.abbr).length}</summary><div class="inner"><ul class="abl">${Object.entries(d.abbr).sort().map(([k, v]) => `<li><b>${esc(k)}</b>${esc(v)}</li>`).join('')}</ul></div></details>` : ''}
+${(d.refs || []).length ? `<details class="more"><summary>References</summary><div class="inner"><ul class="refs">${d.refs.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div></details>` : ''}
+<nav class="pn">${pv ? `<a href="#t-${pv.id}"><span>← Previous</span>${esc(pv.title)}</a>` : '<span></span>'}${nx ? `<a class="nx" href="#t-${nx.id}"><span>Next →</span>${esc(nx.title)}</a>` : ''}</nav>
+</article>
+<aside class="otp"><h4>${full ? 'Full detail' : 'On this page'}</h4><ol>${secsV.map((s, i) => `<li><a href="#${base}${id}" data-jump="s${i}"><span class="${full ? 'tick' : tickCls(id, i)}"></span><span>${esc(s.title)}</span></a></li>`).join('')}${conc && d.hy.lock.length ? `<li><a href="#t-${id}" data-jump="lock"><span>🔒</span><span>Lock it in</span></a></li>` : ''}${V.viva && V.viva.length ? `<li><a href="#${base}${id}" data-jump="viva"><span>🩺</span><span>Consultant’s questions</span></a></li>` : ''}<li><a href="#${base}${id}" data-jump="rapid"><span>⚡</span><span>Rapid recall</span></a></li>${conc && t.full ? `<li><a href="#f-${id}"><span>📖</span><span>التفصيل الكامل</span></a></li>` : ''}</ol></aside></div>`;
+  $('#saT').addEventListener('change', e => { showAll = e.target.checked; LS.set('surm601:showall', showAll ? '1' : '0'); $('#reader').classList.toggle('showall', showAll); });
+  // reading position + progress bar
+  const secs = $$('.lsec[id^="s"]'); const links = $$('.otp a[data-jump]');
+  const onScroll = () => {
+    const h = document.documentElement, max = h.scrollHeight - innerHeight; $('#readbar i').style.width = (max > 0 ? Math.min(100, 100 * scrollY / max) : 0) + '%';
+    let cur = 0; for (let k = 0; k < secs.length; k++) if (secs[k].getBoundingClientRect().top < innerHeight * 0.35) cur = k;
+    links.forEach((a, k) => a.classList.toggle('cur', k === cur));
+    if (secs[cur]) { const w = $('#where'); if (w) w.textContent = `§${cur + 1} of ${secs.length}`; if (!full && tp.last !== 's' + cur) { tp.last = 's' + cur; tp.lt = Date.now(); LS.set(pkey(), JSON.stringify(S)); } }
+  };
+  window.addEventListener('scroll', onScroll, { passive: true }); cleanup.push(() => window.removeEventListener('scroll', onScroll));
+  if (jump) { const el = document.getElementById(jump.replace(/^(\d+)$/, 's$1')); if (el) requestAnimationFrame(() => el.scrollIntoView()); } else window.scrollTo(0, 0);
+  onScroll(); save();
+}
+
+/* ================= runners: exam simulator, ward round, recall deck ================= */
+let RUN = null, TIMER = null;
+cleanup.push(() => clearInterval(TIMER));
+function scopePicker(name, filter) {
+  const ts = M.topics.filter(filter);
+  return `<div class="modpick">${M.modules.map(m => { const mt = ts.filter(t => t.module === m.id); if (!mt.length) return '';
+    return `<div><div class="mh">${esc(m.title)}<button type="button" class="btn sm ghost" data-modall="${m.id}">all</button></div><div class="chips">${mt.map(t => `<label><input type="checkbox" name="${name}" value="${t.id}" data-m="${m.id}" data-b="${t.block}">${esc(t.title)}</label>`).join('')}</div></div>`; }).join('')}</div>`;
+}
+function bindScope(f, name) {
+  f.addEventListener('click', e => { const b = e.target.closest('[data-modall]'); if (!b) return; const boxes = $$(`input[name=${name}][data-m="${b.dataset.modall}"]`, f); const on = boxes.some(x => !x.checked); boxes.forEach(x => x.checked = on); });
+  $$('[data-pick]', f).forEach(b => b.addEventListener('click', () => { const v = b.dataset.pick; $$(`input[name=${name}]`, f).forEach(x => x.checked = v === 'all' || (v === 'F' && x.dataset.b === 'F')); }));
+}
+const pickRow = `<div class="row" style="margin-bottom:12px"><button type="button" class="btn sm" data-pick="all">Whole course</button><button type="button" class="btn sm" data-pick="F">Final-block lectures</button><button type="button" class="btn sm" data-pick="none">Clear</button></div>`;
+
+function examSetup() {
+  main.innerHTML = `<div class="col"><div class="ph"><p class="eyebrow">Exam simulator</p><h1>Sit a mock paper</h1><p class="lead">Single-best-answer questions like the SMLE and the UJ final. Tutor mode shows the answer after each question; exam mode is timed and marks at the end.</p></div>
+<form class="setup" id="exf">
+<fieldset><legend>Lectures</legend>${pickRow}${scopePicker('t', t => t.ready || t.pb)}</fieldset>
+<fieldset><legend>Mode</legend><div class="chips"><label><input type="radio" name="mode" value="tutor" checked>Tutor · answer after each question</label><label><input type="radio" name="mode" value="exam">Exam · timed, 72 s per question</label></div></fieldset>
+<fieldset><legend>Questions</legend><div class="chips"><label><input type="checkbox" name="src" value="lec" checked>Lecture questions</label><label><input type="checkbox" name="src" value="pb" checked>Course question bank</label></div>
+<div class="chips" style="margin-top:10px"><label><input type="radio" name="w" value="new" checked>Unanswered first</label><label><input type="radio" name="w" value="any">Any</label><label><input type="radio" name="w" value="wrong">Only my mistakes</label></div>
+<div class="chips" style="margin-top:10px">${[10, 25, 50, 100].map((x, i) => `<label><input type="radio" name="n" value="${x}" ${i === 1 ? 'checked' : ''}>${x} questions</label>`).join('')}</div></fieldset>
+<div class="row"><button class="btn pri" type="submit">Start</button><span class="err" id="exErr"></span></div></form></div>`;
+  const f = $('#exf'); bindScope(f, 't');
+  f.addEventListener('submit', async e => {
+    e.preventDefault(); const ids = $$('input[name=t]:checked', f).map(x => x.value), src = $$('input[name=src]:checked', f).map(x => x.value);
+    const mode = $('input[name=mode]:checked', f).value, w = $('input[name=w]:checked', f).value, n = +$('input[name=n]:checked', f).value;
+    if (!ids.length) { $('#exErr').textContent = 'Pick at least one lecture.'; return; }
+    $('#exErr').textContent = 'Loading questions…'; let pool = [];
+    for (const id of ids) { const t = tmeta(id);
+      if (src.includes('lec') && t.ready) { const d = await topic(id); lecQs(d).forEach(q => pool.push({ ...q, tid: id })); }
+      if (src.includes('pb') && t.pb) (await practice(id)).forEach(q => pool.push({ ...q, tid: id })); }
+    if (w === 'wrong') pool = pool.filter(q => S.q[q.id] && !S.q[q.id].c);
+    shuffle(pool); if (w === 'new') pool.sort((a, b) => (S.q[a.id] ? 1 : 0) - (S.q[b.id] ? 1 : 0));
+    pool = pool.slice(0, n); if (!pool.length) { $('#exErr').textContent = 'No questions match.'; return; }
+    startExam(pool, mode);
+  });
+}
+function startExam(pool, mode) {
+  RUN = { kind: 'exam', pool, mode, i: 0, ans: {}, flag: {}, t0: Date.now(), limit: mode === 'exam' ? pool.length * 72 : 0, done: false };
+  clearInterval(TIMER); if (RUN.limit) { TIMER = setInterval(tick, 1000); cleanup.push(() => clearInterval(TIMER)); }
+  drawExam();
+}
+function tick() { if (!RUN || RUN.kind !== 'exam' || RUN.done) return clearInterval(TIMER); if (!RUN.limit) return; const left = RUN.limit - Math.floor((Date.now() - RUN.t0) / 1000); const el = $('#timer'); if (el) { el.textContent = `${Math.floor(Math.max(0, left) / 60)}:${pad(Math.max(0, left) % 60)}`; el.classList.toggle('low', left < 60); } if (left <= 0) { clearInterval(TIMER); finishExam(); } }
+function drawExam() {
+  const R = RUN, q = R.pool[R.i], t = tmeta(q.tid), a = R.ans[q.id], tutorDone = R.mode === 'tutor' && a != null;
+  main.innerHTML = `<div class="runner"><div class="runtop"><span>Question ${R.i + 1} of ${R.pool.length} · ${esc(t.title)}</span>${R.limit ? '<span class="timer" id="timer">…</span>' : `<span>${Object.keys(R.ans).length} answered</span>`}</div>
+${bar(Object.keys(R.ans).length / R.pool.length)}
+${R.mode === 'exam' ? `<div class="qnav">${R.pool.map((x, k) => `<button data-go="${k}" class="${R.ans[x.id] != null ? 'ans' : ''} ${k === R.i ? 'cur' : ''} ${R.flag[x.id] ? 'flag' : ''}">${k + 1}</button>`).join('')}</div>` : '<div style="height:14px"></div>'}
+<div class="card" id="qcard"><div class="q ${tutorDone ? 'done' : ''} ${tutorDone && a !== q.ans ? 'missed' : ''}" data-ans="${q.ans}"><p class="stem"><b>${R.i + 1}</b>${safe(q.stem)}</p><div class="opts">${q.opts.map((o, k) => `<button class="opt ${R.mode === 'exam' && a === k ? 'sel' : ''} ${tutorDone && k === q.ans ? 'right' : ''} ${tutorDone && k === a && a !== q.ans ? 'wrong' : ''}" data-k="${k}"><i>${LET[k]}</i><span>${safe(o)}</span></button>`).join('')}</div><div class="exp"><b>Answer ${LET[q.ans]}.</b> ${safe(q.exp)}</div></div></div>
+<div class="row" style="margin-top:16px;justify-content:space-between"><div class="row">${R.i > 0 ? '<button class="btn" id="prev">← Back</button>' : ''}${R.mode === 'exam' ? `<button class="btn ghost" id="flag">${R.flag[q.id] ? '★ Flagged' : '☆ Flag'}</button>` : ''}</div>
+<div class="row"><button class="btn ghost" id="end">${R.mode === 'exam' ? 'Submit paper' : 'End'}</button><button class="btn pri" id="next" ${R.mode === 'tutor' && a == null ? 'disabled' : ''}>${R.i + 1 < R.pool.length ? 'Next →' : 'Finish'}</button></div></div></div>`;
+  tick();
+  $('#qcard').addEventListener('click', e => { const b = e.target.closest('.opt'); if (!b) return; const k = +b.dataset.k;
+    if (R.mode === 'exam') { R.ans[q.id] = k; drawExam(); return; }
+    if (R.ans[q.id] != null) return; R.ans[q.id] = k; record(q, k, q.tid); drawExam(); });
+  const go = k => { R.i = k; drawExam(); window.scrollTo(0, 0); };
+  main.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(+b.dataset.go));
+  const pv = $('#prev'); if (pv) pv.onclick = () => go(R.i - 1);
+  const fl = $('#flag'); if (fl) fl.onclick = () => { R.flag[q.id] = !R.flag[q.id]; drawExam(); };
+  $('#next').onclick = () => R.i + 1 < R.pool.length ? go(R.i + 1) : finishExam();
+  $('#end').onclick = () => { if (R.mode === 'exam' && Object.keys(R.ans).length < R.pool.length && !R.confirmEnd) { R.confirmEnd = true; $('#end').textContent = `${R.pool.length - Object.keys(R.ans).length} unanswered · submit anyway?`; return; } finishExam(); };
+}
+function finishExam() {
+  const R = RUN; if (!R || R.done) return; R.done = true; clearInterval(TIMER);
+  if (R.mode === 'exam') R.pool.forEach(q => { if (R.ans[q.id] != null) record(q, R.ans[q.id], q.tid); });
+  if (R.mode === 'tutor') R.pool = R.pool.filter(q => R.ans[q.id] != null);
+  const n = R.pool.length, c = R.pool.filter(q => R.ans[q.id] === q.ans).length, mins = Math.round((Date.now() - R.t0) / 60000);
+  if (n >= 50) { S.ev.mock50 = 1; save(); checkBadges(); }
+  const by = {}; R.pool.forEach(q => { const m = tmeta(q.tid).module; (by[m] = by[m] || [0, 0]); by[m][1]++; if (R.ans[q.id] === q.ans) by[m][0]++; });
+  const pct = n ? c / n : 0; if (pct >= .8 && n >= 10) confetti(140);
+  main.innerHTML = `<div class="runner"><p class="eyebrow">${R.mode === 'exam' ? 'Paper marked' : 'Session finished'}</p>
+<div class="result">${ring(pct, 150, 14, Math.round(pct * 100) + '%', pct >= .7 ? 'var(--good)' : pct >= .5 ? 'var(--gold)' : 'var(--bad)')}<div><div class="score">${c}/${n}</div><p class="muted">${mins < 1 ? '< 1' : mins} min · ${pct >= .85 ? 'Distinction territory.' : pct >= .7 ? 'Solid pass. Push the weak modules.' : pct >= .5 ? 'Borderline. Re-read the weak lectures.' : 'Go back to the reading for these.'}</p><div class="row"><a class="btn pri" href="#exam" id="again">New paper</a>${n - c ? '<a class="btn" href="#mistakes">Review mistakes</a>' : ''}</div></div></div>
+<div class="card"><h2>By module</h2><div class="bk">${Object.entries(by).map(([m, [a, b]]) => `<div><div class="lbl">${esc(mmeta(m).title)}<b>${a}/${b}</b></div>${bar(a / b, a / b < .6 ? '' : 'gold')}</div>`).join('')}</div></div>
+<div class="qblock" style="margin-top:20px"><header>Review<span>answers under each question</span></header>${R.pool.map((q, k) => { const a = R.ans[q.id];
+  return `<div class="q done ${a !== q.ans ? 'missed' : ''}"><p class="stem"><b>${k + 1}</b>${safe(q.stem)}</p><div class="opts">${q.opts.map((o, j) => `<div class="opt ${j === q.ans ? 'right' : ''} ${j === a && a !== q.ans ? 'wrong' : ''}"><i>${LET[j]}</i><span>${safe(o)}</span></div>`).join('')}</div><div class="exp"><b>Answer ${LET[q.ans]}.</b> ${safe(q.exp)}</div><p class="from">From <a href="#t-${q.tid}">${esc(tmeta(q.tid).title)}</a>${a == null ? ' · not answered' : ''}</p></div>`; }).join('')}</div></div>`;
+  $('#again').onclick = e => { e.preventDefault(); RUN = null; examSetup(); };
+  window.scrollTo(0, 0);
+}
+
+function roundSetup() {
+  main.innerHTML = `<div class="col"><div class="ph"><p class="eyebrow">Ward round</p><h1>The consultant is asking</h1><p class="lead">Questions you get on a round, in clinic, in theatre or in the OSCE — theory and practical. Say your answer out loud, then open the model answer and be honest with the grade.</p></div>
+<form class="setup" id="rdf"><fieldset><legend>Lectures</legend>${pickRow}${scopePicker('t', t => t.ready && t.nv)}</fieldset>
+<fieldset><legend>Type</legend><div class="chips"><label><input type="radio" name="ty" value="all" checked>Theory and practical</label><label><input type="radio" name="ty" value="practical">Practical only</label><label><input type="radio" name="ty" value="theory">Theory only</label></div>
+<div class="chips" style="margin-top:10px"><label><input type="radio" name="w" value="weak" checked>My weak ones first</label><label><input type="radio" name="w" value="any">Random</label></div>
+<div class="chips" style="margin-top:10px">${[5, 10, 20].map((x, i) => `<label><input type="radio" name="n" value="${x}" ${i === 1 ? 'checked' : ''}>${x} questions</label>`).join('')}</div></fieldset>
+<div class="row"><button class="btn pri" type="submit">Start the round</button><span class="err" id="rdErr">${readyTopics().some(t => t.nv) ? '' : 'Consultant questions are being added to the lectures now.'}</span></div></form></div>`;
+  const f = $('#rdf'); bindScope(f, 't');
+  f.addEventListener('submit', async e => {
+    e.preventDefault(); const ids = $$('input[name=t]:checked', f).map(x => x.value), ty = $('input[name=ty]:checked', f).value, w = $('input[name=w]:checked', f).value, n = +$('input[name=n]:checked', f).value;
+    if (!ids.length) { $('#rdErr').textContent = 'Pick at least one lecture.'; return; }
+    let pool = []; for (const id of ids) { const d = await topic(id); lecViva(d).forEach(v => { if (ty === 'all' || v.type === ty) pool.push({ ...v, tid: id }); }); }
+    shuffle(pool); if (w === 'weak') pool.sort((a, b) => ((S.viva[a.id] || { s: -1 }).s) - ((S.viva[b.id] || { s: -1 }).s));
+    pool = pool.slice(0, n); if (!pool.length) { $('#rdErr').textContent = 'No consultant questions in those lectures yet.'; return; }
+    RUN = { kind: 'round', pool, i: 0, res: [] }; drawRound();
+  });
+}
+function drawRound() {
+  const R = RUN, v = R.pool[R.i];
+  main.innerHTML = `<div class="runner"><div class="runtop"><span>Question ${R.i + 1} of ${R.pool.length}</span><span>${esc(tmeta(v.tid).title)}</span></div>${bar(R.i / R.pool.length)}<div style="height:16px"></div>${vivaHTML(v, v.tid)}
+<div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" id="rEnd">End round</button><button class="btn pri" id="rNext" disabled>${R.i + 1 < R.pool.length ? 'Next question →' : 'Finish'}</button></div></div>`;
+  const box = $('.vq');
+  box.addEventListener('click', e => { if (e.target.closest('.reveal')) { box.classList.add('open'); e.target.closest('.vbtns').remove(); } const rb = e.target.closest('.rate .btn'); if (rb) { rateViva(box, +rb.dataset.s); R.res[R.i] = +rb.dataset.s; $('#rNext').disabled = false; } });
+  $('#rNext').onclick = () => { if (R.i + 1 < R.pool.length) { R.i++; drawRound(); window.scrollTo(0, 0); } else endRound(); };
+  $('#rEnd').onclick = endRound;
+}
+function endRound() {
+  const R = RUN, r = R.res.filter(x => x != null), c = [0, 1, 2].map(s => r.filter(x => x === s).length);
+  if (r.length && c[2] === r.length) confetti(140);
+  main.innerHTML = `<div class="runner"><p class="eyebrow">Round over</p><h1 style="font-size:40px;margin:6px 0 10px">${c[2] === r.length && r.length ? 'The consultant is impressed.' : c[2] >= c[0] ? 'Good round.' : 'Tough round — that’s how you learn.'}</h1>
+<div class="grid3" style="margin:18px 0"><div class="card"><div class="score" style="color:var(--good)">${c[2]}</div><p class="muted">nailed</p></div><div class="card"><div class="score" style="color:var(--warn)">${c[1]}</div><p class="muted">partly</p></div><div class="card"><div class="score" style="color:var(--bad)">${c[0]}</div><p class="muted">missed</p></div></div>
+<div class="row"><a class="btn pri" href="#round" id="rAgain">Another round</a><a class="btn" href="#home">Dashboard</a></div>
+<div class="viva" style="margin-top:22px">${R.pool.slice(0, Math.max(r.length, 1)).map(v => vivaHTML(v, v.tid, { open: true, from: true })).join('')}</div></div>`;
+  $('#rAgain').onclick = e => { e.preventDefault(); RUN = null; roundSetup(); };
+  window.scrollTo(0, 0);
+}
+
+function cardsSetup() {
+  main.innerHTML = `<div class="col"><div class="ph"><p class="eyebrow">Rapid recall</p><h1>Flash through the must-knows</h1><p class="lead">Numbers, classifications, first steps and investigations of choice. Cards you don’t know come back first.</p></div>
+<form class="setup" id="cdf"><fieldset><legend>Lectures</legend>${pickRow}${scopePicker('t', t => t.ready)}</fieldset>
+<fieldset><legend>Deck</legend><div class="chips"><label><input type="radio" name="w" value="unk" checked>Not known yet</label><label><input type="radio" name="w" value="all">All cards</label></div>
+<div class="chips" style="margin-top:10px">${[20, 40, 80].map((x, i) => `<label><input type="radio" name="n" value="${x}" ${i === 0 ? 'checked' : ''}>${x} cards</label>`).join('')}</div></fieldset>
+<div class="row"><button class="btn pri" type="submit">Deal the cards</button><span class="err" id="cdErr"></span></div></form></div>`;
+  const f = $('#cdf'); bindScope(f, 't');
+  f.addEventListener('submit', async e => {
+    e.preventDefault(); const ids = $$('input[name=t]:checked', f).map(x => x.value), w = $('input[name=w]:checked', f).value, n = +$('input[name=n]:checked', f).value;
+    if (!ids.length) { $('#cdErr').textContent = 'Pick at least one lecture.'; return; }
+    let pool = []; for (const id of ids) lecRapid(await topic(id)).forEach(c => pool.push({ ...c, tid: id }));
+    if (w === 'unk') pool = pool.filter(c => !(S.cards[c.id] && S.cards[c.id].k));
+    shuffle(pool); pool = pool.slice(0, n); if (!pool.length) { $('#cdErr').textContent = 'You know every card in these lectures. Pick “All cards”.'; return; }
+    RUN = { kind: 'cards', pool, i: 0, k: 0 }; drawCard();
+  });
+}
+function drawCard() {
+  const R = RUN, c = R.pool[R.i];
+  main.innerHTML = `<div class="runner"><div class="runtop"><span>Card ${R.i + 1} of ${R.pool.length}</span><span>${R.k} known</span></div>${bar(R.i / R.pool.length)}
+<div class="deck"><div class="flash" id="flash" tabindex="0" role="button" aria-label="Flip card"><div class="face"><span class="k">${esc(tmeta(c.tid).title)}</span><p>${safe(c.q)}</p></div><div class="face back"><span class="k">Answer</span><p>${safe(c.a)}</p></div></div>
+<div class="deckbtns"><button class="btn no" id="cNo">✗ Didn’t know</button><button class="btn yes" id="cYes">✓ Knew it</button></div><p class="small muted" style="text-align:center">Tap the card to flip · keys: space, 1, 2</p></div></div>`;
+  const fl = $('#flash'); fl.onclick = () => fl.classList.toggle('flipped');
+  const ans = k => { const prev = S.cards[c.id]; S.cards[c.id] = { k: k ? 1 : 0, t: Date.now() }; if (k) R.k++; if (k && !(prev && prev.k)) award(2, 'Card known'); else { save(); paintChrome(); } if (!k) R.pool.push(c);
+    if (R.i + 1 < R.pool.length && R.i < 300) { R.i++; drawCard(); } else { confetti(100); main.innerHTML = `<div class="runner"><p class="eyebrow">Deck finished</p><h1 style="font-size:40px">${R.k} cards known</h1><div class="row"><a class="btn pri" href="#cards" id="cAgain">Another deck</a><a class="btn" href="#home">Dashboard</a></div></div>`; $('#cAgain').onclick = e => { e.preventDefault(); RUN = null; cardsSetup(); }; } };
+  $('#cNo').onclick = () => ans(false); $('#cYes').onclick = () => ans(true);
+  const kh = e => { if (!RUN || RUN.kind !== 'cards' || e.target.closest('input,textarea')) return; if (e.key === ' ') { e.preventDefault(); fl.classList.toggle('flipped'); } if (e.key === '1') ans(false); if (e.key === '2') ans(true); };
+  document.addEventListener('keydown', kh); cleanup.push(() => document.removeEventListener('keydown', kh));
+  const old = cleanup.length; void old;
+}
+
+/* ================= mistakes ================= */
+async function mistakesView() {
+  const wrong = Object.entries(S.q).filter(([k, v]) => !v.c); const byT = {};
+  wrong.forEach(([k, v]) => { (byT[v.tid] = byT[v.tid] || new Set()).add(k); });
+  let html = '', n = 0; const all = [];
+  for (const t of M.topics) { const set = byT[t.id]; if (!set) continue; const qs = [];
+    if (t.ready) lecQs(await topic(t.id)).forEach(q => { if (set.has(q.id)) qs.push(q); });
+    if (t.pb) (await practice(t.id)).forEach(q => { if (set.has(q.id)) qs.push(q); });
+    qs.forEach(q => all.push({ ...q, tid: t.id }));
+    if (qs.length) html += `<div class="qblock"><header><a href="#t-${t.id}" style="color:inherit">${esc(t.title)}</a><span>${qs.length}</span></header>${qs.map(q => qHTML(q, ++n, t.id, { fresh: true })).join('')}</div>`; }
+  main.innerHTML = `<div class="col"><div class="ph"><p class="eyebrow">My mistakes</p><h1>${all.length} question${all.length === 1 ? '' : 's'} to fix</h1><p class="lead">Every question you got wrong, waiting for a second try. Answer it right and it leaves this list.</p></div>
+${all.length ? `<div class="row" style="margin:10px 0 18px"><button class="btn pri" id="redo">Retry them as a quiz</button></div>` : '<div class="card"><h2>Nothing here 🎉</h2><p class="sub">Wrong answers collect here automatically.</p></div>'}${html}</div>`;
+  const r = $('#redo'); if (r) r.onclick = () => { startExam(shuffle(all).slice(0, 100), 'tutor'); };
+}
+
+/* ================= my progress ================= */
+function meView() {
+  const st = stats(), rk = rankOf(st.xp);
+  main.innerHTML = `<div class="wrap"><div class="ph"><p class="eyebrow">My progress</p><h1>${esc(S.name || 'You')}</h1><p class="lead">${esc(rk.name)} · ${st.xp.toLocaleString()} XP · ${st.status}</p></div>
+<div class="grid2">
+<section class="card"><h2>Your personal link</h2><p class="sub">${CODE ? 'Open it on any device to continue. Keep it to yourself.' : CFG.backend ? 'Sync is off for this profile.' : 'Progress is kept in this browser.'}</p>
+${CODE ? `<div class="linkbox"><code>${esc(myLink())}</code><button class="btn sm" id="cpL2">Copy</button></div><div class="row" style="margin-top:12px"><button class="btn" id="showQR">Show QR code</button><button class="btn ghost" id="syncNow">Sync now</button></div>` : CFG.backend ? '<button class="btn pri" id="goSync2">Get my personal link</button>' : ''}
+<p style="margin-top:12px"><span class="sync syncline"></span></p></section>
+<section class="card"><h2>Settings</h2><p class="sub">Daily goal and appearance</p>
+<div class="field">Daily XP goal<div class="chips">${[80, 150, 250, 400].map(g => `<label><input type="radio" name="goal" value="${g}" ${S.set.goal === g ? 'checked' : ''}>${g}</label>`).join('')}</div></div>
+<div class="field" style="margin-top:12px">Theme<div class="chips">${[['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<label><input type="radio" name="theme" value="${v}" ${(LS.get('surm601:theme') || '') === v ? 'checked' : ''}>${l}</label>`).join('')}</div></div>
+<div class="row" style="margin-top:16px"><button class="btn ghost sm" id="notMe">Not ${esc(firstName() || 'you')}? Switch profile</button></div></section></div>
+<div class="sec-h"><h2>Lecture by lecture</h2></div>
+<div class="card" style="padding:0;overflow:auto"><table class="ptable"><thead><tr><th>Lecture</th><th>1st</th><th>2nd</th><th>MCQs</th><th>Correct</th><th>Consultant</th></tr></thead><tbody>${M.topics.map(t => {
+  const p = topicPass(t.id), mine = Object.values(S.q).filter(x => x.tid === t.id), c = mine.filter(x => x.c).length, vv = Object.values(S.viva).filter(x => x.tid === t.id);
+  return `<tr><td><a href="#t-${t.id}">${esc(t.title)}</a>${t.ready ? '' : ' <span class="chip">soon</span>'}</td><td class="n">${t.ready ? p.c1 + '/' + p.n : '–'}</td><td class="n">${t.ready ? p.c2 + '/' + p.n : '–'}</td><td class="n">${mine.length}</td><td class="n">${mine.length ? Math.round(100 * c / mine.length) + '%' : '–'}</td><td class="n">${vv.length ? vv.filter(x => x.s === 2).length + '/' + vv.length : '–'}</td></tr>`; }).join('')}</tbody></table></div>
+<div class="sec-h"><h2>Badges</h2><span class="small muted">${Object.keys(S.badges).length}/${BADGES.length}</span></div>
+<div class="badges">${BADGES.map(([id, icon, name, desc]) => `<div class="badge ${S.badges[id] ? '' : 'locked'}"><div class="bi">${icon}</div><b>${esc(name)}</b><small>${S.badges[id] ? 'Earned ' + new Date(S.badges[id]).toLocaleDateString('en-GB') : esc(desc)}</small></div>`).join('')}</div>
+<div class="sec-h"><h2>Backup</h2></div>
+<div class="card"><p class="sub">A backup code holds all your progress. Paste it into another browser to merge it there.</p><div class="row"><button class="btn" id="mkCode">Copy backup code</button></div><textarea id="impT" placeholder="Paste a backup code here" style="margin-top:12px"></textarea><div class="row" style="margin-top:8px"><button class="btn" id="impB">Merge this code</button><span class="sp"></span><button class="btn ghost sm" id="resetB" style="color:var(--bad)">Reset all my progress</button></div></div></div>`;
+  $$('input[name=goal]').forEach(r => r.onchange = () => { S.set = { goal: +r.value, t: Date.now() }; save(); paintChrome(); });
+  $$('input[name=theme]').forEach(r => r.onchange = () => { if (r.value) { document.documentElement.dataset.theme = r.value; LS.set('surm601:theme', r.value); } else { delete document.documentElement.dataset.theme; LS.del('surm601:theme'); } });
+  const cp = $('#cpL2'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(myLink()); toast('Link copied'); } catch (e) { toast('Select the link and copy it'); } };
+  const sq = $('#showQR'); if (sq) sq.onclick = () => linkModal(false);
+  const sn = $('#syncNow'); if (sn) sn.onclick = () => { Sync.dirty = true; Sync.flush(); };
+  const gs = $('#goSync2'); if (gs) gs.onclick = enableSync;
+  $('#notMe').onclick = () => { Sync.flush(); LS.del('surm601:active'); CODE = null; S = null; history.replaceState(null, '', location.pathname); route(); };
+  $('#mkCode').onclick = async () => { const code = await encode(S); try { await navigator.clipboard.writeText(code); toast('Backup code copied'); } catch (e) { $('#impT').value = code; $('#impT').select(); toast('Select and copy the code'); } };
+  $('#impB').onclick = async () => { try { const x = norm(await decode($('#impT').value.trim())); if (!x) throw 0; S = merge(S, x); save(); toast('Progress merged'); route(); } catch (e) { toast('That code is not valid'); } };
+  let armed = false; $('#resetB').onclick = e => { if (!armed) { armed = true; e.target.textContent = 'Press again to erase everything'; return; } const nm = S.name; S = blank(nm); save(); toast('Progress reset'); route(); };
+  paintSync();
+}
+
+/* ================= admin ================= */
+function adminView() {
+  return `<div class="wrap"><div class="ph"><p class="eyebrow">Admin</p><h1>Everyone’s progress</h1><p class="lead">Each person sees only their own progress; this page needs the admin key.</p></div>
+<form class="row" id="admF"><input id="admK" type="password" placeholder="Admin key" value="${esc(LS.get('surm601:admin') || '')}" style="flex:1;max-width:340px;font:16px var(--display);padding:12px;border-radius:11px;border:1px solid var(--line);background:var(--surface);color:var(--fg)"><button class="btn pri">Load</button><span class="err" id="admErr"></span></form><div id="admOut" style="margin-top:20px"></div></div>`;
+}
+function bindAdmin() {
+  const go = async () => {
+    const k = $('#admK').value.trim(); if (!k) return; if (!CFG.backend) { $('#admErr').textContent = 'The backend is not configured.'; return; }
+    $('#admErr').textContent = 'Loading…';
+    try { const r = await api('admin', { k }); if (!r.ok) { $('#admErr').textContent = r.error === 'not allowed' ? 'Wrong key.' : r.error; return; }
+      LS.set('surm601:admin', k); $('#admErr').textContent = '';
+      const U = r.users.sort((a, b) => (b.xp || 0) - (a.xp || 0)), today = U.filter(u => u.last && Date.now() - new Date(u.last) < 864e5).length;
+      $('#admOut').innerHTML = `<div class="grid3"><div class="card"><div class="score">${U.length}</div><p class="muted">people</p></div><div class="card"><div class="score">${today}</div><p class="muted">active in the last 24 h</p></div><div class="card"><div class="score">${U.filter(u => /On track|Finished/.test(u.status)).length}</div><p class="muted">on track</p></div></div>
+<div class="card" style="padding:0;overflow:auto;margin-top:16px"><table class="ptable"><thead><tr><th>Name</th><th>Rank</th><th>XP</th><th>Streak</th><th>1st read</th><th>2nd read</th><th>Answered</th><th>Correct</th><th>Status</th><th>Last active</th></tr></thead><tbody>${U.map(u => `<tr><td><b>${esc(u.name)}</b><div class="small muted" style="max-width:420px">${esc(u.modules || '')}</div></td><td>${esc(u.rank)}</td><td class="n">${(u.xp || 0).toLocaleString()}</td><td class="n">${u.streak || 0}</td><td class="n">${u.r1 || 0}/${M.topics.length}</td><td class="n">${u.r2 || 0}/${M.topics.length}</td><td class="n">${u.answered || 0}</td><td class="n">${esc(u.acc || '–')}</td><td><span class="status ${/On track|Finished/.test(u.status) ? 'ok' : /Behind/.test(u.status) ? 'behind' : 'new'}">${esc(u.status || 'New')}</span></td><td class="n">${ago(u.last)}</td></tr>`).join('')}</tbody></table></div>`;
+    } catch (e) { $('#admErr').textContent = 'Could not reach the server.'; }
+  };
+  $('#admF').addEventListener('submit', e => { e.preventDefault(); go(); });
+  if ($('#admK').value) go();
+}
+
+/* ================= boot ================= */
+async function boot() {
+  try { M = await getJSON('data/manifest.json'); }
+  catch (e) { main.innerHTML = '<div class="col"><div class="ph"><h1>Couldn’t load the course</h1><p class="lead">Check your connection and reload the page.</p></div></div>'; return; }
+  const u = new URLSearchParams(location.search).get('u');
+  if (u && /^[a-z0-9]{8,20}$/.test(u)) { CODE = u; LS.set('surm601:active', u); }
+  else CODE = LS.get('surm601:active') || null;
+  if (CODE && !CFG.backend) CODE = null;
+  S = loadLocal();
+  if (CODE) { if (!S) S = blank(''); ensureUrl(); Sync.pull(); }
+  route(); paintChrome(); if (S) checkBadges();
+}
+boot();
+})();
