@@ -522,3 +522,14 @@ canvas.confetti { position: fixed; inset: 0; z-index: 99; pointer-events: none; 
 .fullbar { display: block; margin: 18px 0; padding: 12px 16px; border-radius: 12px; background: var(--plum-soft); color: var(--fg); text-decoration: none; border: 1px solid color-mix(in srgb, var(--plum) 30%, transparent); }
 .fullbar b { color: var(--plum); display: block; }
 .fullbar span { color: var(--muted); font-size: 14px; }
+
+/* lectures not in the final checklist */
+.chip.nif { background: #fde8e8; color: #b42318; border-color: transparent; font-weight: 600; }
+.rail small.nif, small.nif { color: #b42318; font-weight: 600; }
+.nifx { color: #b42318; font-weight: 700; }
+.nifbar { margin: 14px 0 6px; padding: 10px 14px; border-radius: 12px; background: #fde8e8; border: 1px solid #f5b5b5; color: #7a1a12; }
+.nifbar b { display: block; color: #b42318; }
+.nifbar span { font-size: 14px; }
+[data-theme="dark"] .chip.nif, [data-theme="dark"] .nifbar { background: #3a1513; color: #ffb4ab; border-color: #5c2420; }
+[data-theme="dark"] .nifbar b, [data-theme="dark"] small.nif, [data-theme="dark"] .nifx { color: #ff8a80; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip.nif, :root:not([data-theme="light"]) .nifbar { background: #3a1513; color: #ffb4ab; border-color: #5c2420; } :root:not([data-theme="light"]) .nifbar b, :root:not([data-theme="light"]) small.nif, :root:not([data-theme="light"]) .nifx { color: #ff8a80; } }

@@ -194,6 +194,7 @@ function checkBadges() {
 function stats() {
   let r1 = 0, r2 = 0, fr1 = 0, fT = 0, ready = 0, units = 0, done = 0, secDone = 0;
   for (const t of M.topics) {
+    if (t.nif) continue;   // not in the final: shown, but not counted in progress or pace
     const n = nsec(t), p = (S.topics[t.id] || {}).p || []; let c1 = 0, c2 = 0;
     for (let i = 0; i < n; i++) { if ((p[i] || 0) >= 1) c1++; if ((p[i] || 0) >= 2) c2++; }
     units += 2 * n; done += c1 + c2; secDone += c1;
@@ -209,7 +210,7 @@ function stats() {
   const bestDay = Math.max(0, ...Object.keys(S.xp).map(dayXP));
   let status = done === 0 ? 'Not started' : recent >= perDay * 0.9 ? 'On track' : `Behind · needs ${perDay}/day`;
   if (remaining <= 0) status = 'Finished';
-  return { r1, r2, fr1, fT, ready, total: M.topics.length, units, done, secDone, answered, correct, known, vivaDone, xp, streak: sk.cur, bestStreak: sk.best, daysLeft, remaining, perDay, recent, bestDay, status, todaySec: daySec(dkey()), todayXP: dayXP(dkey()) };
+  return { r1, r2, fr1, fT, ready, total: M.topics.filter(t => !t.nif).length, units, done, secDone, answered, correct, known, vivaDone, xp, streak: sk.cur, bestStreak: sk.best, daysLeft, remaining, perDay, recent, bestDay, status, todaySec: daySec(dkey()), todayXP: dayXP(dkey()) };
 }
 function modStats(mid) {
   const ts = M.topics.filter(t => t.module === mid); let r1 = 0, r2 = 0;
@@ -277,7 +278,7 @@ function paintChrome() {
     const ms = S ? modStats(m.id) : { r1: 0, n: ts.length };
     const shut = !f && LS.get('surm601:fold:' + m.id) === '1';
     return `<div class="mod-g"><button class="mod-h" data-fold="${m.id}" aria-expanded="${!shut}">${esc(m.title)}<span>${ms.r1}/${ms.n}</span></button><ul ${shut ? 'hidden' : ''}>${hits.map(([t, sh]) =>
-      `<li><a href="#t-${t.id}" class="${t.ready ? '' : 'soon'} ${cur === t.id ? 'on' : ''}"><span class="${S ? dotCls(t.id) : 'dot'}"></span><span>${esc(t.title)}${sh ? `<span class="hit">§ ${esc(sh)}</span>` : ''}</span>${t.ready ? (t.block === 'F' ? '<small>F</small>' : '') : '<small>soon</small>'}</a></li>`).join('')}</ul></div>`;
+      `<li><a href="#t-${t.id}" class="${t.ready ? '' : 'soon'} ${cur === t.id ? 'on' : ''}"><span class="${S ? dotCls(t.id) : 'dot'}"></span><span>${esc(t.title)}${sh ? `<span class="hit">§ ${esc(sh)}</span>` : ''}</span>${t.nif ? '<small class="nif">not in final</small>' : t.ready ? '' : '<small>soon</small>'}</a></li>`).join('')}</ul></div>`;
   }).join('') || '<p class="small muted" style="padding:8px">No match.</p>';
   const r = h.split('/')[0];
   $$('.rail-nav a, .tabbar a').forEach(a => a.classList.toggle('on', a.dataset.r === r));
@@ -462,7 +463,7 @@ window.addEventListener('hashchange', () => route());
 /* ================= dashboard ================= */
 function nextUp(k = 4) {
   const out = [];
-  const order = readyTopics().map((t, k) => { const { n, c1, c2 } = topicPass(t.id), seen = (S.topics[t.id] || {}).seen || 0; const started = (c1 > 0 && c1 < n) || (c1 >= n && c2 > 0 && c2 < n); return { t, k, w: started ? -seen : k }; }).sort((a, b) => (a.w < 0 || b.w < 0) ? a.w - b.w : a.k - b.k).map(x => x.t);
+  const order = readyTopics().filter(t => !t.nif).map((t, k) => { const { n, c1, c2 } = topicPass(t.id), seen = (S.topics[t.id] || {}).seen || 0; const started = (c1 > 0 && c1 < n) || (c1 >= n && c2 > 0 && c2 < n); return { t, k, w: started ? -seen : k }; }).sort((a, b) => (a.w < 0 || b.w < 0) ? a.w - b.w : a.k - b.k).map(x => x.t);
   for (const pass of [1, 2]) for (const t of order) {
     const p = (S.topics[t.id] || {}).p || [];
     if (pass === 2 && p.filter(x => x >= 1).length < nsec(t)) continue;
@@ -519,7 +520,7 @@ ${CFG.backend && !CODE ? `<div class="card" style="margin-top:16px;display:flex;
 <div class="mods">${M.modules.map(m => { const ts = M.topics.filter(t => t.module === m.id); if (!ts.length) return ''; const ms = modStats(m.id);
   return `<section class="mod"><h3>${esc(m.title)}<span>${ms.r1}/${ms.n} read${ms.acc != null ? ' · ' + ms.acc + '%' : ''}</span></h3><div class="dualbar">${bar(ms.r1 / ms.n)}${bar(ms.r2 / ms.n, 'b2')}</div><ul>${ts.map(t => {
     const mine = Object.values(S.q).filter(x => x.tid === t.id), a = mine.length ? Math.round(100 * mine.filter(x => x.c).length / mine.length) : null;
-    return `<li><a href="#t-${t.id}" class="${t.ready ? '' : 'soon'}"><span class="${dotCls(t.id)}"></span><b>${esc(t.title)}</b><span>${!t.ready ? '<span class="chip">soon</span>' : a != null ? `<span class="chip ${a >= 70 ? 'acc' : 'low'}">${a}%</span>` : t.block === 'F' ? '<span class="chip f">final</span>' : ''}</span></a></li>`; }).join('')}</ul></section>`; }).join('')}</div>
+    return `<li><a href="#t-${t.id}" class="${t.ready ? '' : 'soon'}"><span class="${dotCls(t.id)}"></span><b>${esc(t.title)}</b><span>${t.nif ? '<span class="chip nif">not in final</span>' : !t.ready ? '<span class="chip">soon</span>' : a != null ? `<span class="chip ${a >= 70 ? 'acc' : 'low'}">${a}%</span>` : t.block === 'F' ? '<span class="chip f">final</span>' : ''}</span></a></li>`; }).join('')}</ul></section>`; }).join('')}</div>
 <div class="sec-h"><h2>Badges</h2><span class="small muted">${Object.keys(S.badges).length}/${BADGES.length}</span></div>
 <div class="badges">${BADGES.map(([id, icon, name, desc]) => `<div class="badge ${S.badges[id] ? '' : 'locked'}"><div class="bi">${icon}</div><b>${esc(name)}</b><small>${esc(desc)}</small></div>`).join('')}</div>
 <p class="foot">Written from the UJ SURM 601 lecture slides and study guide, checked against Bailey &amp; Love 28e, Schwartz 11e, Sabiston 21e, ATLS and current guidelines. Where a slide disagrees with the reference, the page gives the reference version and names it.</p>
@@ -570,7 +571,7 @@ async function topicView(id, jump, wantFull) {
   const nQ = conc ? secsV.reduce((n, s) => n + s.qs.length, 0) : t.nq;
   const pb = t.pb ? await practice(id).catch(() => []) : [];
   main.innerHTML = `<div class="reader ${showAll ? 'showall' : ''}" id="reader"><article id="art">
-<header class="lec-head"><div class="chips"><span class="chip">${esc(mmeta(t.module).title)}</span>${t.block === 'F' ? '<span class="chip f">Final block</span>' : ''}<span class="chip ref">Checked against references</span>${conc ? '<span class="chip ess">Essentials</span>' : ''}${full ? '<span class="chip full">Full detail · التفصيل الكامل</span>' : ''}</div>
+${t.nif ? '<div class="nifbar"><b>Not in the final</b><span>This lecture is not on the final checklist (20 and 24 Dec). It stays here for reference.</span></div>' : ''}<header class="lec-head"><div class="chips"><span class="chip">${esc(mmeta(t.module).title)}</span>${t.nif ? '<span class="chip nif">Not in the final</span>' : ''}<span class="chip ref">Checked against references</span>${conc ? '<span class="chip ess">Essentials</span>' : ''}${full ? '<span class="chip full">Full detail · التفصيل الكامل</span>' : ''}</div>
 <h1>${esc(d.title)}</h1><div class="meta">${d.lecturer ? `<span><b>${esc(d.lecturer)}</b></span>` : ''}<span>${esc(d.source)}</span><span>~${mins} min</span><span>${nQ} MCQs</span>${V.viva && V.viva.length ? `<span>${V.viva.length} consultant questions</span>` : ''}</div></header>
 ${full ? `<a class="fullbar" href="#t-${id}"><b>← Back to the essentials</b><span>You are in the full detail. Your reading ticks live on the essentials page.</span></a>` : `<div class="passbox" id="passbox">${passBoxes(id)}</div>`}
 ${conc ? `<div class="bigpic"><p class="eyebrow">The big picture</p>${d.hy.big}</div>` : `<p class="summary">${safe(d.summary)}</p>`}
@@ -608,13 +609,13 @@ cleanup.push(() => clearInterval(TIMER));
 function scopePicker(name, filter) {
   const ts = M.topics.filter(filter);
   return `<div class="modpick">${M.modules.map(m => { const mt = ts.filter(t => t.module === m.id); if (!mt.length) return '';
-    return `<div><div class="mh">${esc(m.title)}<button type="button" class="btn sm ghost" data-modall="${m.id}">all</button></div><div class="chips">${mt.map(t => `<label><input type="checkbox" name="${name}" value="${t.id}" data-m="${m.id}" data-b="${t.block}">${esc(t.title)}</label>`).join('')}</div></div>`; }).join('')}</div>`;
+    return `<div><div class="mh">${esc(m.title)}<button type="button" class="btn sm ghost" data-modall="${m.id}">all</button></div><div class="chips">${mt.map(t => `<label><input type="checkbox" name="${name}" value="${t.id}" data-m="${m.id}" data-b="${t.block}" data-nif="${t.nif ? 1 : ''}">${esc(t.title)}${t.nif ? ' <span class="nifx">✕</span>' : ''}</label>`).join('')}</div></div>`; }).join('')}</div>`;
 }
 function bindScope(f, name) {
   f.addEventListener('click', e => { const b = e.target.closest('[data-modall]'); if (!b) return; const boxes = $$(`input[name=${name}][data-m="${b.dataset.modall}"]`, f); const on = boxes.some(x => !x.checked); boxes.forEach(x => x.checked = on); });
-  $$('[data-pick]', f).forEach(b => b.addEventListener('click', () => { const v = b.dataset.pick; $$(`input[name=${name}]`, f).forEach(x => x.checked = v === 'all' || (v === 'F' && x.dataset.b === 'F')); }));
+  $$('[data-pick]', f).forEach(b => b.addEventListener('click', () => { const v = b.dataset.pick; $$(`input[name=${name}]`, f).forEach(x => x.checked = v === 'all' || (v === 'F' && !x.dataset.nif)); }));
 }
-const pickRow = `<div class="row" style="margin-bottom:12px"><button type="button" class="btn sm" data-pick="all">Whole course</button><button type="button" class="btn sm" data-pick="F">Final-block lectures</button><button type="button" class="btn sm" data-pick="none">Clear</button></div>`;
+const pickRow = `<div class="row" style="margin-bottom:12px"><button type="button" class="btn sm" data-pick="all">Whole course</button><button type="button" class="btn sm" data-pick="F">In the final</button><button type="button" class="btn sm" data-pick="none">Clear</button></div>`;
 
 function examSetup() {
   main.innerHTML = `<div class="col"><div class="ph"><p class="eyebrow">Exam simulator</p><h1>Sit a mock paper</h1><p class="lead">Single-best-answer questions like the SMLE and the UJ final. Tutor mode shows the answer after each question; exam mode is timed and marks at the end.</p></div>
