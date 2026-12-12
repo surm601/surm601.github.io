@@ -327,6 +327,15 @@ main { padding: 0 clamp(16px, 4vw, 56px) 96px; outline: none; }
 .pearl { background: var(--gold-soft); border-color: color-mix(in srgb, var(--gold) 35%, transparent); }
 .warn { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
 .update { background: var(--sunk); border-color: var(--line); }
+/* equation card: every formula says what it gives, when to use it, how to read it (12 Dec 2026) */
+.eq { border-radius: 12px; padding: 14px 18px 4px; margin: 18px 0; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: var(--accent-soft); }
+.eq .bt { color: var(--accent); } .eq .bt::before { content: "ƒ "; }
+.eq .f { font: 600 15.5px/1.5 var(--mono); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 2px 0 10px; overflow-x: auto; }
+.eq ul { list-style: none; padding: 0; margin: 0 0 8px; }
+.eq li { margin: 5px 0; padding-left: 0; }
+.eq li::before { content: none; }
+.eq li > strong:first-child { color: var(--accent); }
+.eq p em:first-child { font-style: normal; font-weight: 700; }
 .bt { font: 700 12px var(--mono) !important; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 6px !important; }
 .why .bt { color: var(--info); } .lock .bt { color: var(--plum); } .pearl .bt { color: var(--gold); } .warn .bt { color: var(--bad); }
 .why .bt::before { content: "◆ "; } .lock .bt::before { content: "🔒 "; } .pearl .bt::before { content: "★ "; } .warn .bt::before { content: "⚠ "; }
