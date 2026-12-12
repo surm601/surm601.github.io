@@ -359,7 +359,7 @@ document.addEventListener('click', e => {
   if (ab) { pop.textContent = ab.textContent + ' — ' + ab.dataset.a; pop.hidden = false; const r = ab.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left)) + 'px'; pop.style.top = (r.bottom + 8 + pop.offsetHeight > innerHeight ? r.top - pop.offsetHeight - 8 : r.bottom + 8) + 'px'; return; }
   if (!pop.hidden) pop.hidden = true;
   if (liveQClick(e)) return;
-  const im = e.target.closest('figure img'); if (im) { const z = document.createElement('div'); z.className = 'zoom'; z.innerHTML = `<img src="${im.getAttribute('src')}" alt="">`; z.addEventListener('click', () => z.remove()); document.body.appendChild(z); return; }
+  const im = e.target.closest('figure img'); if (im) { const z = document.createElement('div'); z.className = im.classList.contains('dgm') ? 'zoom dz' : 'zoom'; z.innerHTML = `<img src="${im.getAttribute('src')}" alt="">`; z.addEventListener('click', () => z.remove()); document.body.appendChild(z); return; }
   const vb = e.target.closest('.vq'); if (vb && !vb.closest('.runner')) {
     if (e.target.closest('.reveal')) { vb.classList.add('open'); e.target.closest('.vbtns').remove(); return; }
     const rb = e.target.closest('.rate .btn'); if (rb) { rateViva(vb, +rb.dataset.s); return; }
