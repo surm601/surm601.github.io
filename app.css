@@ -549,3 +549,7 @@ canvas.confetti { position: fixed; inset: 0; z-index: 99; pointer-events: none; 
 [data-theme="dark"] .chip.nif, [data-theme="dark"] .nifbar { background: #3a1513; color: #ffb4ab; border-color: #5c2420; }
 [data-theme="dark"] .nifbar b, [data-theme="dark"] small.nif, [data-theme="dark"] .nifx { color: #ff8a80; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip.nif, :root:not([data-theme="light"]) .nifbar { background: #3a1513; color: #ffb4ab; border-color: #5c2420; } :root:not([data-theme="light"]) .nifbar b, :root:not([data-theme="light"]) small.nif, :root:not([data-theme="light"]) .nifx { color: #ff8a80; } }
+
+/* live update bar (new site version) */
+.upbar { position: fixed; left: 50%; transform: translateX(-50%); top: 12px; z-index: 95; background: var(--accent); color: #fff; padding: 7px 8px 7px 16px; border-radius: 999px; font-weight: 600; font-size: 14px; display: flex; gap: 10px; align-items: center; box-shadow: 0 4px 16px rgba(0,0,0,.22); white-space: nowrap; }
+.upbar button { background: #fff; color: #0f6b5f; border: 0; border-radius: 999px; padding: 5px 14px; font-weight: 700; cursor: pointer; font: inherit; font-weight: 700; }

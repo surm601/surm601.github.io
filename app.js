@@ -131,6 +131,33 @@ const Sync = {
 };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') Sync.flush(true); });
 setInterval(() => { if (Sync.dirty && !Sync.busy) Sync.flush(); }, 60000);
+// Live updates, no refresh needed: admin messages arrive within a minute; a new site version installs itself
+// at a safe moment (no exam running, no popup open, 20 s without touching the page) and keeps the reading position.
+let NEWV = false, LAST_INPUT = Date.now();
+['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => addEventListener(ev, () => { LAST_INPUT = Date.now(); }, { passive: true }));
+async function checkLive() {
+  if (document.visibilityState === 'hidden') return;
+  if (CODE && S) loadAdj();
+  if (V === 'dev' || NEWV) return;
+  try {
+    const t = await (await fetch('index.html?nc=' + Date.now(), { cache: 'no-store' })).text();
+    const m = t.match(/build: "([^"]+)"/);
+    if (m && m[1] !== V) NEWV = true;
+  } catch (e) {}
+}
+async function liveReload() {
+  try { sessionStorage.setItem('surm601:keep', JSON.stringify({ h: location.hash, y: scrollY })); } catch (e) {}
+  try { await Sync.flush(true); } catch (e) {}
+  location.reload();
+}
+const safeToReload = () => NEWV && !RUN && $('#modal').hidden && !$('.zoom') && Date.now() - LAST_INPUT > 20000;
+setInterval(checkLive, 60000);
+setInterval(() => { if (document.visibilityState === 'visible' && safeToReload()) liveReload(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (NEWV && !RUN && $('#modal').hidden) liveReload(); else checkLive(); });
+function restoreKeep() {   // after an automatic update, return to the same place
+  let k = null; try { k = JSON.parse(sessionStorage.getItem('surm601:keep') || 'null'); sessionStorage.removeItem('surm601:keep'); } catch (e) {}
+  if (k && k.h === location.hash && k.y > 0) [400, 1200].forEach(ms => setTimeout(() => window.scrollTo(0, k.y), ms));
+}
 function paintSync() {
   const txt = !CFG.backend || !CODE ? 'Saved on this device' : Sync.state === 'ok' ? 'Synced to your profile' : Sync.state === 'busy' ? (Sync.msg || 'Saving…') : Sync.state === 'err' ? (Sync.msg || 'Not synced') : 'Ready';
   const cls = !CFG.backend || !CODE ? '' : Sync.state === 'ok' ? 'ok' : Sync.state === 'busy' ? 'busy' : Sync.state === 'err' ? 'err' : '';
@@ -145,7 +172,32 @@ const RANKS = [[0, 'Intern', 'INT'], [250, 'Resident R1', 'R1'], [700, 'Resident
 function rankOf(xp) { let i = 0; while (i + 1 < RANKS.length && xp >= RANKS[i + 1][0]) i++; const n = RANKS[i + 1]; return { i, min: RANKS[i][0], name: RANKS[i][1], ab: RANKS[i][2], next: n ? n[0] : null, nextName: n ? n[1] : null }; }
 const sumDev = o => o ? Object.values(o).reduce((a, b) => a + b, 0) : 0;
 const dayXP = d => sumDev(S.xp[d]), daySec = d => sumDev(S.sec[d]);
-const totalXP = () => Object.keys(S.xp).reduce((a, d) => a + dayXP(d), 0);
+let ADJ = 0;   // admin XP adjustment from data/adj.json (keyed by a hash of the profile code)
+const totalXP = () => Math.max(0, Object.keys(S.xp).reduce((a, d) => a + dayXP(d), 0) + ADJ);
+let ADJ_OPEN = false, ADJ_WAIT = false;
+async function loadAdj() {
+  if (!CODE || !(window.crypto && crypto.subtle)) { ADJ = 0; return; }
+  try {
+    const j = await getJSON('data/adj.json?t=' + Date.now());
+    const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(CODE)))).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+    const e = j && j[h]; const x = !e ? { d: 0 } : typeof e === 'number' ? { d: e } : e;
+    const done = !!(x.id && S && S.ev && S.ev['adj:' + x.id]);   // accepted once = settled on every device (ev syncs)
+    const nv = done ? 0 : (Number(x.d) || 0);
+    if (nv !== ADJ) { ADJ = nv; if (S) paintChrome(); }
+    if (!done && x.m && x.id) adjPrompt(x);
+  } catch (e) { /* keep the last known value */ }
+}
+function adjPrompt(x) {
+  if (ADJ_OPEN || ADJ_WAIT) return;
+  if (!$('#modal').hidden) { ADJ_WAIT = true; return setTimeout(() => { ADJ_WAIT = false; adjPrompt(x); }, 1500); }
+  ADJ_OPEN = true;
+  const m = modal(`<div class="big">📉</div><p class="eyebrow">${Math.abs(x.d)} XP</p><h2 dir="rtl">${esc(x.t || '')}</h2>`
+    + `<p dir="rtl" style="text-align:right;white-space:pre-line">${esc(x.m)}</p><button class="btn pri" data-adjok data-sticky>${esc(x.b || 'موافق')}</button>`, { sticky: true });
+  m.el.querySelector('[data-adjok]').onclick = () => {
+    S.ev['adj:' + x.id] = Date.now(); ADJ = 0; ADJ_OPEN = false; m.close(); save(); paintChrome();
+    confetti(90); toast(`+${Math.abs(x.d)} XP · رجعت لك النقاط`, 'gold');
+  };
+}
 function streakInfo() {
   const d = new Date(); let cur = 0;
   if (!dayXP(dkey(d))) d.setDate(d.getDate() - 1);
@@ -827,7 +879,8 @@ async function boot() {
   else CODE = LS.get('surm601:active') || null;
   if (CODE && !CFG.backend) CODE = null;
   S = loadLocal();
-  if (CODE) { if (!S) S = blank(''); ensureUrl(); Sync.pull(); }
+  if (CODE) { if (!S) S = blank(''); ensureUrl(); Sync.pull().then(loadAdj); }
+  restoreKeep();
   route(); paintChrome(); if (S) checkBadges();
 }
 boot();
