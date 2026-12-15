@@ -641,7 +641,7 @@ ${conc ? `<div class="bigpic"><p class="eyebrow">The big picture</p>${d.hy.big}<
 <div class="studybar"><label class="toggle"><input type="checkbox" id="saT" ${showAll ? 'checked' : ''}> Show all answers</label><a class="btn sm ghost" href="#${base}${id}" data-jump="viva">🩺 Consultant’s questions</a>${conc && t.full ? `<a class="btn sm fullbtn" href="#f-${id}">📖 التفصيل الكامل</a>` : ''}<span class="sp"></span><span class="muted small" id="where"></span></div>
 ${secsV.map((s, i) => `<section class="lsec ${/^at the bedside/i.test(s.title) ? 'bedside' : ''}" id="s${i}"><h2><span class="n">${/^at the bedside/i.test(s.title) ? '🩺' : i + 1}</span><span>${esc(s.title)}</span></h2><div class="body">${s.html}</div>
 ${s.qs.length ? `<div class="qblock"><header>Ward-round check<span>${s.qs.length} question${s.qs.length > 1 ? 's' : ''}</span></header>${s.qs.map(q => qHTML(q, ++qn, id)).join('')}</div>` : ''}
-${full ? '' : `<div class="markrow" data-i="${i}">${markHTML(id, i)}</div>`}</section>`).join('')}
+${full ? '' : `<div class="markrow" data-i="${i}">${markHTML(id, i)}</div><button type="button" class="rep-link" data-rep="${i}">⚑ Report an error in this section</button>`}</section>`).join('')}
 ${conc && d.hy.lock.length ? `<section class="lsec lockin" id="lock"><h2><span class="n">🔒</span><span>Lock it in</span></h2><p class="muted small">Say each line out loud. If one doesn’t come back, reopen its section.</p><ol class="lockl">${d.hy.lock.map(x => `<li>${x}</li>`).join('')}</ol></section>` : ''}
 ${V.viva && V.viva.length ? `<section class="lsec" id="viva"><h2><span class="n">Dr</span><span>The consultant’s questions</span></h2><p class="muted small">What you’ll be asked on the round, in clinic or in the OSCE. Answer out loud first, then open the model answer and grade yourself.</p><div class="viva">${V.viva.map(v => vivaHTML(v, id)).join('')}</div></section>` : ''}
 <section class="lsec" id="rapid"><h2><span class="n">⚡</span><span>Rapid recall</span></h2><p class="muted small">Tap a card to see the answer, tap again to mark it known.</p><div class="cards">${V.rapid.map(c => { const k = S.cards[c.id]; return `<button class="rc ${k && k.k ? 'known' : ''}" data-id="${esc(c.id)}"><span>${safe(c.q)}</span><span class="a">${safe(c.a)}</span></button>`; }).join('')}</div></section>
@@ -861,6 +861,95 @@ ${CODE ? `<div class="linkbox"><code>${esc(myLink())}</code><button class="btn s
   paintSync();
 }
 
+
+/* ================= reports (tickets) ================= */
+// Anyone can send a note, a site problem or an error in the content, with an optional screenshot (Raed 15 Dec 2026)
+const TKT_TYPES = [['content', '❌', 'Error in the content'], ['site', '🛠️', 'Site problem'], ['idea', '💡', 'Note or suggestion']];
+function tktContext(secIdx) {
+  const h = decodeURIComponent(location.hash.slice(1)) || 'home', m = /^[tf]-([^/]+)/.exec(h);
+  if (!m) return { lec: '', sec: '' };
+  const t = tmeta(m[1]); let i = secIdx;
+  if (i == null) { const on = $('.otp a.cur'); if (on) i = +on.dataset.jump.slice(1); }
+  const name = t && i != null && t.secs && t.secs[i] ? t.secs[i] : '';
+  return { lec: t ? t.title : m[1], sec: name ? `§${i + 1} ${name}` : '' };
+}
+async function shrinkImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    let w = img.naturalWidth, h = img.naturalHeight; const max = 1600;
+    if (Math.max(w, h) > max) { const k = max / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+    let q = 0.82, d = c.toDataURL('image/jpeg', q);
+    while (d.length > 1100000 && q > 0.4) { q -= 0.12; d = c.toDataURL('image/jpeg', q); }
+    return d;
+  } finally { URL.revokeObjectURL(url); }
+}
+function openReport(secIdx) {
+  const ctx = tktContext(secIdx); let type = ctx.lec ? 'content' : 'site', img = '';
+  const m = modal(`<div class="tkt"><div class="big">⚑</div><p class="eyebrow">Report a problem</p><h2>Tell us what’s wrong</h2>
+<p>A mistake in a lecture, something not working, or a suggestion: every report is read and fixed if needed. A screenshot shows us the exact place.</p>
+<div class="tkt-types" role="radiogroup" aria-label="Type of report">${TKT_TYPES.map(([k, ic, l]) => `<button type="button" class="tkt-type${k === type ? ' on' : ''}" data-type="${k}" role="radio" aria-checked="${k === type}"><span>${ic}</span>${l}</button>`).join('')}</div>
+${ctx.lec ? `<p class="tkt-where">📍 ${esc(ctx.lec)}${ctx.sec ? ' · ' + esc(ctx.sec) : ''}</p>` : ''}
+<label class="tkt-l" for="tktMsg">Describe it</label>
+<textarea id="tktMsg" rows="5" maxlength="3000" dir="auto" placeholder="What is wrong, and what should it be? Arabic or English is fine."></textarea>
+<div class="tkt-shot"><label class="btn sm" for="tktFile">📷 Add a screenshot</label><input id="tktFile" type="file" accept="image/*" hidden><span class="muted" id="tktHint">Optional. On a computer you can also paste a screenshot here.</span></div>
+<div id="tktPrev"></div><p class="tkt-err" id="tktErr" role="alert"></p>
+<div class="tkt-btns"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn pri" id="tktSend">Send report</button></div></div>`);
+  const c = m.el, err = $('#tktErr', c), prev = $('#tktPrev', c);
+  $$('.tkt-type', c).forEach(b => b.addEventListener('click', () => { type = b.dataset.type; $$('.tkt-type', c).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); }));
+  const attach = async f => {
+    if (!f || !/^image\//.test(f.type)) { err.textContent = 'That file is not an image.'; return; }
+    err.textContent = ''; prev.innerHTML = '<p class="muted">Preparing the screenshot…</p>';
+    try { img = await shrinkImage(f); prev.innerHTML = `<div class="tkt-prev"><img src="${img}" alt="Screenshot to send"><button type="button" class="btn sm" id="tktRm">Remove</button></div>`; $('#tktRm', c).onclick = () => { img = ''; prev.innerHTML = ''; $('#tktFile', c).value = ''; }; }
+    catch (e) { img = ''; prev.innerHTML = ''; err.textContent = 'Could not read that image. Try another one.'; }
+  };
+  $('#tktFile', c).addEventListener('change', e => attach(e.target.files[0]));
+  c.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])].find(x => /^image\//.test(x.type)); if (f) { e.preventDefault(); attach(f); } });
+  $('#tktSend', c).addEventListener('click', async () => {
+    const msg = $('#tktMsg', c).value.trim(), btn = $('#tktSend', c);
+    if (msg.length < 3 && !img) { err.textContent = 'Write a few words, or add a screenshot.'; $('#tktMsg', c).focus(); return; }
+    if (!CFG.backend) { err.textContent = 'Reports can’t be sent from this copy of the site.'; return; }
+    btn.disabled = true; btn.textContent = 'Sending…'; err.textContent = '';
+    try {
+      const r = await api('ticket', { c: CODE || '', t: { type, msg, img, lec: ctx.lec, sec: ctx.sec, url: location.origin + location.pathname + location.hash,
+        dev: `${innerWidth}×${innerHeight} · ${navigator.userAgent.slice(0, 160)}` } });
+      if (!r.ok) throw new Error(r.error || 'failed');
+      c.innerHTML = `<div class="big">✅</div><p class="eyebrow">Report received</p><h2>Thank you</h2><p>Your report is number <b>#${r.id}</b>. It will be checked and fixed if needed.</p><button type="button" class="btn pri" data-close>Close</button>`;
+      $$('[data-close]', c).forEach(b => b.addEventListener('click', m.close));
+    } catch (e) {
+      btn.disabled = false; btn.textContent = 'Send report';
+      err.textContent = e.message === 'image' ? 'The screenshot is too large. Try a smaller one.' : e.message === 'limit' ? 'Too many reports today. Please try again tomorrow.' : 'Could not send. Check your connection and try again.';
+    }
+  });
+}
+(() => {   // the always-visible button
+  const b = document.createElement('button'); b.type = 'button'; b.id = 'fabReport'; b.className = 'fab-report';
+  b.innerHTML = '<span aria-hidden="true">⚑</span> Report a problem'; b.addEventListener('click', () => openReport()); document.body.appendChild(b);
+  document.addEventListener('click', e => { const r = e.target.closest('[data-rep]'); if (r) openReport(+r.dataset.rep); });
+})();
+function adminTickets(T, k) {
+  if (!T || !T.length) return '<h2 style="margin-top:28px">Reports</h2><p class="muted">No reports yet.</p>';
+  const open = T.filter(t => t.status !== 'Done').length, ic = Object.fromEntries(TKT_TYPES.map(([a, b, l]) => [a, b + ' ' + l]));
+  return `<h2 style="margin-top:28px">Reports <span class="chip">${open} open</span></h2><div class="tkt-list">${T.slice().reverse().map(t => `<div class="card tkt-item${t.status === 'Done' ? ' done' : ''}" data-id="${t.id}">
+<div class="tkt-h"><b>#${t.id}</b><span>${esc(ic[t.type] || t.type || '')}</span><span>${esc(t.name || '')}</span><span class="muted">${t.time ? new Date(t.time).toLocaleString() : ''}</span></div>
+${t.lec ? `<p class="tkt-where">📍 ${t.url && t.url.includes('#') ? `<a href="${esc('#' + t.url.split('#')[1])}">${esc(t.lec)}</a>` : esc(t.lec)}${t.sec ? ' · ' + esc(t.sec) : ''}</p>` : ''}
+<p class="tkt-msg" dir="auto">${esc(t.msg || '')}</p><div class="tkt-img"></div>
+<div class="tkt-btns">${t.img ? '<button type="button" class="btn sm" data-timg>📷 Show screenshot</button>' : ''}<button type="button" class="btn sm" data-tset="${t.status === 'Done' ? 'Open' : 'Done'}">${t.status === 'Done' ? 'Reopen' : '✓ Mark done'}</button></div></div>`).join('')}</div>`;
+}
+function bindTickets(k) {
+  $$('.tkt-item [data-timg]').forEach(b => b.addEventListener('click', async () => {
+    const it = b.closest('.tkt-item'); b.disabled = true; b.textContent = 'Loading…';
+    try { const r = await api('ticket_img', { k, id: +it.dataset.id }); if (r.ok && r.img) { $('.tkt-img', it).innerHTML = `<img src="${r.img}" alt="Screenshot of report #${it.dataset.id}">`; b.remove(); } else { b.textContent = 'No screenshot'; } }
+    catch (e) { b.disabled = false; b.textContent = '📷 Show screenshot'; }
+  }));
+  $$('.tkt-item [data-tset]').forEach(b => b.addEventListener('click', async () => {
+    const it = b.closest('.tkt-item'), st = b.dataset.tset; b.disabled = true;
+    try { const r = await api('ticket_set', { k, id: +it.dataset.id, status: st }); if (r.ok) { it.classList.toggle('done', st === 'Done'); b.dataset.tset = st === 'Done' ? 'Open' : 'Done'; b.textContent = st === 'Done' ? 'Reopen' : '✓ Mark done'; } }
+    finally { b.disabled = false; }
+  }));
+}
 /* ================= admin ================= */
 function adminView() {
   return `<div class="wrap"><div class="ph"><p class="eyebrow">Admin</p><h1>Everyone’s progress</h1><p class="lead">Each person sees only their own progress; this page needs the admin key.</p></div>
@@ -874,7 +963,8 @@ function bindAdmin() {
       LS.set('surm601:admin', k); $('#admErr').textContent = '';
       const U = r.users.sort((a, b) => (b.xp || 0) - (a.xp || 0)), today = U.filter(u => u.last && Date.now() - new Date(u.last) < 864e5).length;
       $('#admOut').innerHTML = `<div class="grid3"><div class="card"><div class="score">${U.length}</div><p class="muted">people</p></div><div class="card"><div class="score">${today}</div><p class="muted">active in the last 24 h</p></div><div class="card"><div class="score">${U.filter(u => /On track|Finished/.test(u.status)).length}</div><p class="muted">on track</p></div></div>
-<div class="card" style="padding:0;overflow:auto;margin-top:16px"><table class="ptable"><thead><tr><th>Name</th><th>Rank</th><th>XP</th><th>Streak</th><th>1st read</th><th>2nd read</th><th>Answered</th><th>Correct</th><th>Status</th><th>Last active</th></tr></thead><tbody>${U.map(u => `<tr><td><b>${esc(u.name)}</b><div class="small muted" style="max-width:420px">${esc(u.modules || '')}</div></td><td>${esc(u.rank)}</td><td class="n">${(u.xp || 0).toLocaleString()}</td><td class="n">${u.streak || 0}</td><td class="n">${u.r1 || 0}/${M.topics.length}</td><td class="n">${u.r2 || 0}/${M.topics.length}</td><td class="n">${u.answered || 0}</td><td class="n">${esc(u.acc || '–')}</td><td><span class="status ${/On track|Finished/.test(u.status) ? 'ok' : /Behind/.test(u.status) ? 'behind' : 'new'}">${esc(u.status || 'New')}</span></td><td class="n">${ago(u.last)}</td></tr>`).join('')}</tbody></table></div>`;
+<div class="card" style="padding:0;overflow:auto;margin-top:16px"><table class="ptable"><thead><tr><th>Name</th><th>Rank</th><th>XP</th><th>Streak</th><th>1st read</th><th>2nd read</th><th>Answered</th><th>Correct</th><th>Status</th><th>Last active</th></tr></thead><tbody>${U.map(u => `<tr><td><b>${esc(u.name)}</b><div class="small muted" style="max-width:420px">${esc(u.modules || '')}</div></td><td>${esc(u.rank)}</td><td class="n">${(u.xp || 0).toLocaleString()}</td><td class="n">${u.streak || 0}</td><td class="n">${u.r1 || 0}/${M.topics.length}</td><td class="n">${u.r2 || 0}/${M.topics.length}</td><td class="n">${u.answered || 0}</td><td class="n">${esc(u.acc || '–')}</td><td><span class="status ${/On track|Finished/.test(u.status) ? 'ok' : /Behind/.test(u.status) ? 'behind' : 'new'}">${esc(u.status || 'New')}</span></td><td class="n">${ago(u.last)}</td></tr>`).join('')}</tbody></table></div>` + adminTickets(r.tickets, k);
+      bindTickets(k);
     } catch (e) { $('#admErr').textContent = 'Could not reach the server.'; }
   };
   $('#admF').addEventListener('submit', e => { e.preventDefault(); go(); });
