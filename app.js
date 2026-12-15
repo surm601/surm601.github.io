@@ -513,6 +513,17 @@ async function route(soft) {
 window.addEventListener('hashchange', () => route());
 
 /* ================= dashboard ================= */
+// after finishing a lecture: the next unread lecture in the same system, in sidebar order (Raed 15 Dec 2026)
+function nextInModule(id, pass) {
+  const t = tmeta(id); if (!t) return null;
+  const ts = readyTopics().filter(x => x.module === t.module && !x.nif), k = ts.findIndex(x => x.id === id);
+  for (const x of ts.slice(k + 1).concat(ts.slice(0, Math.max(0, k)))) {
+    const p = (S.topics[x.id] || {}).p || [];
+    if (pass === 2 && p.filter(v => v >= 1).length < nsec(x)) continue;
+    for (let i = 0; i < nsec(x); i++) if ((p[i] || 0) < pass) return { t: x, i, pass };
+  }
+  return null;
+}
 function nextUp(k = 4) {
   const out = [];
   const order = readyTopics().filter(t => !t.nif).map((t, k) => { const { n, c1, c2 } = topicPass(t.id), seen = (S.topics[t.id] || {}).seen || 0; const started = (c1 > 0 && c1 < n) || (c1 >= n && c2 > 0 && c2 < n); return { t, k, w: started ? -seen : k }; }).sort((a, b) => (a.w < 0 || b.w < 0) ? a.w - b.w : a.k - b.k).map(x => x.t);
@@ -600,7 +611,7 @@ function markSection(id, i, pass) {
   const after = topicPass(id), t = tmeta(id);
   const finished = (pass === 1 && before.c1 < after.n && after.c1 >= after.n) || (pass === 2 && before.c2 < after.n && after.c2 >= after.n);
   if (finished) { tp['r' + pass] = Date.now(); setTimeout(() => { award(50, pass === 1 ? 'Lecture read' : 'Lecture read twice'); confetti(150);
-    const nx = nextUp(1)[0]; modal(`<div class="big">${pass === 1 ? '🧤' : '🏅'}</div><p class="eyebrow">${pass === 1 ? 'First reading complete' : 'Second reading complete'}</p><h2>${esc(t.title)}</h2><p>${pass === 1 ? 'Every section read once. The second reading is now open for this lecture.' : 'Read twice. Now test it in the exam simulator and on the ward round.'}</p><div class="row" style="justify-content:center">${nx ? `<a class="btn pri" href="#t-${nx.t.id}/s${nx.i}" data-close>Next: ${esc(nx.t.title)}</a>` : ''}<a class="btn" href="#round" data-close>Ward round</a></div>`); }, 500); }
+    const nx = nextInModule(id, pass) || nextUp(1)[0]; modal(`<div class="big">${pass === 1 ? '🧤' : '🏅'}</div><p class="eyebrow">${pass === 1 ? 'First reading complete' : 'Second reading complete'}</p><h2>${esc(t.title)}</h2><p>${pass === 1 ? 'Every section read once. The second reading is now open for this lecture.' : 'Read twice. Now test it in the exam simulator and on the ward round.'}</p><div class="row" style="justify-content:center">${nx ? `<a class="btn pri" href="#t-${nx.t.id}/s${nx.i}" data-close>Next: ${esc(nx.t.title)}</a>` : ''}<a class="btn" href="#round" data-close>Ward round</a></div>`); }, 500); }
   $$('.markrow').forEach(r => { r.innerHTML = markHTML(id, +r.dataset.i); });
   const pb = $('#passbox'); if (pb) pb.innerHTML = passBoxes(id);
   $$('.otp a[data-jump]').forEach((a, k) => { const tk = $('.tick', a); if (tk) tk.className = tickCls(id, k); });
