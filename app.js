@@ -6,7 +6,10 @@ const V = CFG.build || 'dev';
 const FINAL = new Date(CFG.final || '2026-12-20T08:00:00+03:00');
 const OSCE = new Date(CFG.osce || '2026-12-24T08:00:00+03:00');
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// decode any HTML entity already in the text (e.g. "2&ndash;3", "&gt; 7.45") before escaping, so it shows as the character (Maan's report #1, 16 Dec 2026)
+const _ent = document.createElement('textarea');
+const deent = s => { s = String(s ?? ''); if (s.indexOf('&') < 0) return s; _ent.innerHTML = s; return _ent.value; };
+const esc = s => deent(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safe = s => esc(s).replace(/&lt;(\/?)(strong|em|b|i|sub|sup|br)\s*\/?&gt;/g, '<$1$2>').replace(/\n/g, '<br>');
 const LET = 'ABCDE';
 const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
