@@ -49,7 +49,43 @@ const DEV = LS.get('surm601:dev') || (() => { const d = Math.random().toString(3
 let CODE = null, S = null;
 const pkey = () => 'surm601:p:' + (CODE || 'local');
 function blank(name) { return { v: 3, name: name || '', created: Date.now(), topics: {}, q: {}, cards: {}, viva: {}, xp: {}, sec: {}, badges: {}, ev: {}, best: { combo: 0 }, set: { goal: 150, t: 0 }, at: Date.now() }; }
-function norm(s) { if (!s || s.v !== 3) return null; const b = blank(s.name); for (const k in b) if (s[k] === undefined) s[k] = b[k]; return s; }
+/* 16 Dec 2026: the old "Urology Overview" page became two lectures (report #2): A = urology-orientation, B = hematuria-luts.
+   Old reading ticks, answers, cards and viva marks move to the new pages. It runs on every state that is loaded or merged,
+   so an old copy from the server or another device is moved too (the old id no longer exists, so it is safe to repeat). */
+const URO = { o: 'urology-overview', A: 'urology-orientation', B: 'hematuria-luts', pb: ['pb99', 'pb100', 'pb101', 'pb102', 'pb104', 'pb108'],
+  q: {'0.0':'A0.0','0.1':'A0.1','0.2':'A0.2','1.0':'B2.0','1.1':'B2.1','1.2':'B2.2','1.3':'B2.3','2.0':'A4.0','2.1':'B7.0','2.2':'B7.1','2.3':'B7.2','2.4':'B7.3','2.5':'B7.4','3.0':'B0.0','3.1':'B0.1','3.2':'B0.2','3.3':'B0.3','3.4':'B0.4','4.0':'B1.0','4.1':'B1.1','4.2':'B1.2','4.3':'B1.3','4.4':'B1.4','4.5':'B1.5','5.0':'A1.0','5.1':'A1.1','5.2':'A1.2','5.3':'A1.3','5.4':'A1.4','5.5':'A1.5','6.0':'A2.0','6.1':'A2.1','6.2':'A2.2','6.3':'A2.3','6.4':'A2.4','7.0':'B3.0','7.1':'B3.1','7.2':'B3.2','7.3':'B3.3','7.4':'B3.4','7.5':'B3.5','8.0':'B4.0','8.1':'B4.1','8.2':'B4.2','8.3':'B4.3','8.4':'B4.4','9.0':'B5.0','9.1':'B5.1','9.2':'B5.2','9.3':'B5.3','9.4':'B5.4','10.0':'B6.0','10.1':'B6.1','10.2':'B6.2','10.3':'B6.3','10.4':'B6.4','11.0':'A3.0','11.1':'A3.1','11.2':'A3.2','11.3':'A3.3','11.4':'A3.4','11.5':'A3.5'},
+  r: 'A0,B0,B1,B2,B3,B4,A1,B5,B6,B7,B8,B9,B10,B11,B12,B13,B14,B15,A2,A3,B16,A4,A5,A6,A7,B17,B18,B19,B20,B21,B22,B23,B24,B25,B26,B27,B28,B29,A8,A9'.split(','), v: 'B0,B1,B2,B3,B4,B5,B6,A3,B7,B8,A6,A1,B9,B10,B11,B12,B13,B14,B15,B16,B17,B18,A12,B19,A17,A18,A19'.split(','),
+  sec: { B: [0, 2, 1, 5], A: [null, 3, 4, 5] }, sv: { A: 'h4', B: 'h4' } };
+function migUro(s) {
+  const O = URO.o, pre = O + '.', to = c => URO[c[0]];
+  for (const k of ['q', 'cards', 'viva']) {
+    const box = s[k]; if (!box) continue;
+    for (const id of Object.keys(box)) {
+      const v = box[id];
+      if (!id.startsWith(pre)) { if (v && v.tid === O) v.tid = URO.pb.includes(id) ? URO.B : URO.A; continue; }
+      const rest = id.slice(pre.length); let c = null, nid = null, mm;
+      if (k === 'q' && URO.q[rest]) { c = URO.q[rest]; nid = to(c) + '.' + c.slice(1); }
+      else if ((mm = /^r(\d+)$/.exec(rest)) && URO.r[mm[1]]) { c = URO.r[mm[1]]; nid = to(c) + '.r' + c.slice(1); }
+      else if ((mm = /^v(\d+)$/.exec(rest)) && URO.v[mm[1]]) { c = URO.v[mm[1]]; nid = to(c) + '.v' + c.slice(1); }
+      delete box[id];
+      if (!nid) continue;
+      if (v && typeof v === 'object' && v.tid) v.tid = to(c);
+      const cur = box[nid]; if (!cur || ((v && v.t) || 0) > (cur.t || 0)) box[nid] = v;
+    }
+  }
+  const tp = s.topics && s.topics[O];
+  if (tp) {
+    delete s.topics[O];
+    if (tp.sv === 'h6') for (const c of ['B', 'A']) {
+      const p = URO.sec[c].map(i => i == null ? 0 : ((tp.p || [])[i] || 0)), tid = URO[c], cur = s.topics[tid];
+      if (cur && cur.sv === URO.sv[c]) cur.p = p.map((x, i) => Math.max(x, (cur.p || [])[i] || 0));
+      else s.topics[tid] = { p, sv: URO.sv[c], seen: tp.seen, lt: tp.lt, last: null };
+      if (c === 'B') for (const k of ['r1', 'r2']) if (tp[k] && !s.topics[tid][k]) s.topics[tid][k] = tp[k];
+    }
+  }
+  return s;
+}
+function norm(s) { if (!s || s.v !== 3) return null; const b = blank(s.name); for (const k in b) if (s[k] === undefined) s[k] = b[k]; return migUro(s); }
 function loadLocal() { const raw = LS.get(pkey()); if (!raw) return null; try { return norm(JSON.parse(raw)); } catch (e) { return null; } }
 function save() { if (!S) return; S.at = Date.now(); LS.set(pkey(), JSON.stringify(S)); Sync.queue(); }
 function merge(a, b) {
@@ -140,7 +176,7 @@ let NEWV = false, LAST_INPUT = Date.now();
 ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => addEventListener(ev, () => { LAST_INPUT = Date.now(); }, { passive: true }));
 async function checkLive() {
   if (document.visibilityState === 'hidden') return;
-  if (CODE && S) loadAdj();
+  if (CODE && S) { loadAdj(); loadInfo(); }
   if (V === 'dev' || NEWV) return;
   try {
     const t = await (await fetch('index.html?nc=' + Date.now(), { cache: 'no-store' })).text();
@@ -189,6 +225,38 @@ async function loadAdj() {
     if (nv !== ADJ) { ADJ = nv; if (S) paintChrome(); }
     if (!done && x.m && x.id) adjPrompt(x);
   } catch (e) { /* keep the last known value */ }
+}
+/* ---------- "What's new" for everyone, and "your report is fixed" for the reporter ----------
+   data/news.json: [{id, t (ms), title, items[]}]; data/notes.json: {sha256(code)[:16]: [{id, t, q, m}]}.
+   Each shows once per profile (S.ev syncs across devices); never during an exam or over another window. */
+let INFO_OPEN = false, INFO_WAIT = false;
+async function codeHash() { return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(CODE)))).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16); }
+async function loadInfo() {
+  if (!CODE || !S || INFO_OPEN || INFO_WAIT || !(window.crypto && crypto.subtle)) return;
+  try {
+    const [news, notes] = await Promise.all([getJSON('data/news.json?t=' + Date.now()).catch(() => []), getJSON('data/notes.json?t=' + Date.now()).catch(() => ({}))]);
+    const mine = (((notes || {})[await codeHash()]) || []).filter(x => x.id && !S.ev['note:' + x.id]);
+    if (mine.length) return infoPrompt('note', mine);
+    const fresh = (Array.isArray(news) ? news : []).filter(x => x.id && !S.ev['news:' + x.id] && (x.t || 0) > (S.created || 0)).sort((a, b) => (b.t || 0) - (a.t || 0));
+    if (fresh.length) return infoPrompt('news', fresh);
+  } catch (e) { /* try again at the next check */ }
+}
+function infoPrompt(kind, list) {
+  if (INFO_OPEN) return;
+  if (RUN || !$('#modal').hidden || ADJ_OPEN || $('.zoom')) { INFO_WAIT = true; return setTimeout(() => { INFO_WAIT = false; loadInfo(); }, 5000); }
+  INFO_OPEN = true;
+  const x = list[0], many = list.length > 1;
+  const html = kind === 'note'
+    ? `<div class="big">✅</div><p class="eyebrow">${many ? list.length + ' reports' : 'Your report'}</p><h2>${esc(many ? 'Your reports are done' : (x.t || 'Your report is fixed'))}</h2>`
+      + `<div class="info-list">${list.map(n => `<div class="info-item">${n.q ? `<p class="info-q" dir="auto">${esc(n.q)}</p>` : ''}<p>${safe(n.m || '')}</p></div>`).join('')}</div>`
+      + `<p class="muted small">Thank you for helping everyone study with fewer mistakes.</p><button class="btn pri" data-close>Great 👍</button>`
+    : `<div class="big">✨</div><p class="eyebrow">What's new</p><h2>${esc(x.title || 'The site was updated')}</h2>`
+      + `<ul class="info-news">${(x.items || []).map(i => `<li>${safe(i)}</li>`).join('')}</ul><button class="btn pri" data-close>Got it</button>`;
+  modal(html, { onclose: () => {
+    const now = Date.now(); list.forEach(n => { S.ev[(kind === 'note' ? 'note:' : 'news:') + n.id] = now; });
+    INFO_OPEN = false; save(); setTimeout(loadInfo, 900);
+  } });
+  if (kind === 'note') confetti(70);
 }
 function adjPrompt(x) {
   if (ADJ_OPEN || ADJ_WAIT) return;
@@ -297,7 +365,7 @@ function modal(html, opts = {}) {
   const f = $('input, button', c); if (f) setTimeout(() => f.focus(), 50);
   return { el: c, close };
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#modal').hidden && !$('#modal [data-sticky]')) { $('#modal').hidden = true; } const z = $('.zoom'); if (z) z.remove(); closeRail(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#modal').hidden && !$('#modal [data-sticky]')) { const b = $('#modal [data-close]'); if (b) b.click(); else $('#modal').hidden = true; } const z = $('.zoom'); if (z) z.remove(); closeRail(); } });
 function promote(r) { confetti(160); modal(`<div class="insignia">${r.ab}</div><p class="eyebrow">Promotion</p><h2>${esc(r.name)}</h2><p>You have reached ${esc(r.name)}. ${r.next ? `Next: ${esc(r.nextName)} at ${r.next.toLocaleString()} XP.` : 'The top of the ladder.'}</p><button class="btn pri" data-close>Back to work</button>`); }
 function confetti(n = 120) {
   if (REDUCE) return;
@@ -500,6 +568,7 @@ async function route(soft) {
   clearPage(); closeRail(); RUN = null;
   const keepScroll = soft ? scrollY : 0;
   try {
+    if (isT && h.slice(2).split('/')[0] === URO.o) { location.replace('#t-' + URO.B); return; }   // old links to the retired page
     if (isT) { const [id, s] = h.slice(2).split('/'); await topicView(id, s, h[0] === 'f'); }
     else if (h === 'round') roundSetup();
     else if (h === 'exam') examSetup();
@@ -983,7 +1052,7 @@ async function boot() {
   else CODE = LS.get('surm601:active') || null;
   if (CODE && !CFG.backend) CODE = null;
   S = loadLocal();
-  if (CODE) { if (!S) S = blank(''); ensureUrl(); Sync.pull().then(loadAdj); }
+  if (CODE) { if (!S) S = blank(''); ensureUrl(); Sync.pull().then(loadAdj).then(loadInfo); }
   restoreKeep();
   route(); paintChrome(); if (S) checkBadges();
 }
