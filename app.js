@@ -48,7 +48,7 @@ const readyTopics = () => M.topics.filter(t => t.ready);
 const DEV = LS.get('surm601:dev') || (() => { const d = Math.random().toString(36).slice(2, 10); LS.set('surm601:dev', d); return d; })();
 let CODE = null, S = null;
 const pkey = () => 'surm601:p:' + (CODE || 'local');
-function blank(name) { return { v: 3, name: name || '', created: Date.now(), topics: {}, q: {}, cards: {}, viva: {}, xp: {}, sec: {}, badges: {}, ev: {}, best: { combo: 0 }, set: { goal: 150, t: 0 }, at: Date.now() }; }
+function blank(name) { return { v: 3, name: name || '', created: Date.now(), topics: {}, q: {}, cards: {}, viva: {}, xp: {}, sec: {}, tm: {}, st: {}, badges: {}, ev: {}, best: { combo: 0 }, set: { goal: 150, t: 0 }, at: Date.now() }; }
 /* 16 Dec 2026: the old "Urology Overview" page became two lectures (report #2): A = urology-orientation, B = hematuria-luts.
    Old reading ticks, answers, cards and viva marks move to the new pages. It runs on every state that is loaded or merged,
    so an old copy from the server or another device is moved too (the old id no longer exists, so it is safe to repeat). */
@@ -102,7 +102,8 @@ function merge(a, b) {
     for (const k of ['r1', 'r2']) if (tb[k] && (!ta[k] || tb[k] < ta[k])) ta[k] = tb[k];
   }
   for (const k of ['q', 'cards', 'viva']) for (const [id, v] of Object.entries(b[k])) { const c = o[k][id]; if (!c || (v.t || 0) > (c.t || 0)) o[k][id] = v; }
-  for (const k of ['xp', 'sec']) for (const [d, devs] of Object.entries(b[k])) { o[k][d] = o[k][d] || {}; for (const [dv, n] of Object.entries(devs)) o[k][d][dv] = Math.max(o[k][d][dv] || 0, n); }
+  for (const [id, devs] of Object.entries(b.tm)) { const t = o.tm[id] = o.tm[id] || {}; for (const [dv, n] of Object.entries(devs)) t[dv] = Math.max(t[dv] || 0, n); }
+  for (const k of ['xp', 'sec', 'st']) for (const [d, devs] of Object.entries(b[k])) { o[k][d] = o[k][d] || {}; for (const [dv, n] of Object.entries(devs)) o[k][d][dv] = Math.max(o[k][d][dv] || 0, n); }
   for (const [id, ts] of Object.entries(b.badges)) if (!o.badges[id] || ts < o.badges[id]) o.badges[id] = ts;
   for (const [k, v] of Object.entries(b.ev)) o.ev[k] = typeof v === 'number' ? Math.max(o.ev[k] || 0, v) : (o.ev[k] || v);
   o.best.combo = Math.max(o.best.combo || 0, b.best.combo || 0);
@@ -168,7 +169,7 @@ const Sync = {
     } catch (e) { this.set('err', 'Offline · using this device’s copy'); }
   }
 };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') Sync.flush(true); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { ltCommit(true); Sync.flush(true); } });
 setInterval(() => { if (Sync.dirty && !Sync.busy) Sync.flush(); }, 60000);
 // Live updates, no refresh needed: admin messages arrive within a minute; a new site version installs itself
 // at a safe moment (no exam running, no popup open, 20 s without touching the page) and keeps the reading position.
@@ -185,6 +186,7 @@ async function checkLive() {
   } catch (e) {}
 }
 async function liveReload() {
+  ltCommit(true);
   try { sessionStorage.setItem('surm601:keep', JSON.stringify({ h: location.hash, y: scrollY })); } catch (e) {}
   try { await Sync.flush(true); } catch (e) {}
   location.reload();
@@ -723,7 +725,7 @@ ${Object.keys(d.abbr || {}).length ? `<details class="more"><summary>Abbreviatio
 ${(d.refs || []).length ? `<details class="more"><summary>References</summary><div class="inner"><ul class="refs">${d.refs.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div></details>` : ''}
 <nav class="pn">${pv ? `<a href="#t-${pv.id}"><span>← Previous</span>${esc(pv.title)}</a>` : '<span></span>'}${nx ? `<a class="nx" href="#t-${nx.id}"><span>Next →</span>${esc(nx.title)}</a>` : ''}</nav>
 </article>
-<aside class="otp"><h4>${full ? 'Full detail' : 'On this page'}</h4><ol>${secsV.map((s, i) => `<li><a href="#${base}${id}" data-jump="s${i}"><span class="${full ? 'tick' : tickCls(id, i)}"></span><span>${esc(s.title)}</span></a></li>`).join('')}${conc && d.hy.lock.length ? `<li><a href="#t-${id}" data-jump="lock"><span>🔒</span><span>Lock it in</span></a></li>` : ''}${V.viva && V.viva.length ? `<li><a href="#${base}${id}" data-jump="viva"><span>🩺</span><span>Consultant’s questions</span></a></li>` : ''}<li><a href="#${base}${id}" data-jump="rapid"><span>⚡</span><span>Rapid recall</span></a></li>${conc && t.full ? `<li><a href="#f-${id}"><span>📖</span><span>التفصيل الكامل</span></a></li>` : ''}</ol></aside></div>`;
+<aside class="otp">${ltSide()}<h4>${full ? 'Full detail' : 'On this page'}</h4><ol>${secsV.map((s, i) => `<li><a href="#${base}${id}" data-jump="s${i}"><span class="${full ? 'tick' : tickCls(id, i)}"></span><span>${esc(s.title)}</span></a></li>`).join('')}${conc && d.hy.lock.length ? `<li><a href="#t-${id}" data-jump="lock"><span>🔒</span><span>Lock it in</span></a></li>` : ''}${V.viva && V.viva.length ? `<li><a href="#${base}${id}" data-jump="viva"><span>🩺</span><span>Consultant’s questions</span></a></li>` : ''}<li><a href="#${base}${id}" data-jump="rapid"><span>⚡</span><span>Rapid recall</span></a></li>${conc && t.full ? `<li><a href="#f-${id}"><span>📖</span><span>التفصيل الكامل</span></a></li>` : ''}</ol></aside></div>`;
   $('#saT').addEventListener('change', e => { showAll = e.target.checked; LS.set('surm601:showall', showAll ? '1' : '0'); $('#reader').classList.toggle('showall', showAll); });
   // reading position + progress bar
   const secs = $$('.lsec[id^="s"]'); const links = $$('.otp a[data-jump]');
@@ -736,6 +738,7 @@ ${(d.refs || []).length ? `<details class="more"><summary>References</summary><d
   window.addEventListener('scroll', onScroll, { passive: true }); cleanup.push(() => window.removeEventListener('scroll', onScroll));
   if (jump) { const el = document.getElementById(jump.replace(/^(\d+)$/, 's$1')); if (el) requestAnimationFrame(() => el.scrollIntoView()); } else window.scrollTo(0, 0);
   onScroll(); save();
+  ltStart(id); cleanup.push(ltStop);
 }
 
 /* ================= runners: exam simulator, ward round, recall deck ================= */
@@ -1022,6 +1025,82 @@ function bindTickets(k) {
     finally { b.disabled = false; }
   }));
 }
+/* ================= lecture timer (Raed, 19 Dec 2026) =================
+   How long you have spent on each lecture, shown on the right. It counts only while the lecture is open, the tab is in front,
+   and you have scrolled, touched, typed or moved the mouse in the last 5 minutes. Time after 1 minute without activity is
+   held back: it is kept if you carry on, and dropped if 5 minutes pass, so walking away adds about 1 minute at most.
+   Saved per lecture per device (S.tm) and per day (S.st), and synced across devices the same way as XP (max per device). */
+const LT_IDLE = 5 * 60000, LT_GRACE = 60000;
+const LT = { id: null, man: false, idle: false, conf: 0, pend: 0, sit: 0, uns: 0, last: Date.now(), act: Date.now(), prev: null, stopAt: 0 };
+const ltFmt = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${pad(m)}:${pad(x)}`; };
+function ltCommit(force) {   // move whole confirmed seconds into the saved state
+  if (!S || !LT.id) return;
+  const s = Math.floor(LT.conf / 1000);
+  if (s > 0) {
+    LT.conf -= s * 1000; LT.sit += s; LT.uns += s;
+    const tm = S.tm[LT.id] || (S.tm[LT.id] = {}); tm[DEV] = (tm[DEV] || 0) + s;
+    const d = dkey(), st = S.st[d] || (S.st[d] = {}); st[DEV] = (st[DEV] || 0) + s;
+    S.at = Date.now(); LS.set(pkey(), JSON.stringify(S));
+  }
+  if (LT.uns && (force || LT.uns >= 120) && Sync.on()) { LT.uns = 0; Sync.dirty = true; }   // the 1-minute sync loop sends it
+}
+function ltStart(id) {
+  const now = Date.now(), same = id === LT.prev && now - LT.stopAt < 30 * 60000;   // essentials ↔ full detail keeps the sitting
+  if (!same) { LT.sit = 0; LT.man = false; }
+  Object.assign(LT, { id, conf: 0, pend: 0, idle: false, act: now, last: now });
+  ltPaint();
+}
+function ltStop() { if (!LT.id) return; ltCommit(true); Object.assign(LT, { prev: LT.id, stopAt: Date.now(), id: null, pend: 0, conf: 0 }); ltPaint(); }
+function ltVals() {
+  const u = (LT.conf + LT.pend) / 1000;
+  return { tot: sumDev(S.tm[LT.id]) + u, sit: LT.sit + u, day: sumDev(S.st[dkey()]) + u };
+}
+function ltSide() {   // wide screens: top of the right-hand column
+  return `<div class="lt-side lt-box"><h4>Time on this lecture</h4><div class="lt-big"><i class="lt-dot" aria-hidden="true"></i><span role="timer" data-lt="tot">00:00</span></div>
+<dl><div><dt>This sitting</dt><dd data-lt="sit">00:00</dd></div><div><dt>Today, all lectures</dt><dd data-lt="day">00:00</dd></div></dl>
+<div class="lt-row"><span class="lt-st"><span data-lt="st"></span></span><button type="button" class="btn sm" data-lt-act="pause">❚❚ Pause</button></div></div>`;
+}
+function ltPaint() {
+  const on = !!(LT.id && S); document.body.classList.toggle('lt-on', on);
+  if (!on) { const m = $('#ltMore'); if (m && !m.hidden) { m.hidden = true; $('#ltFab .lt-pill').setAttribute('aria-expanded', 'false'); } return; }
+  const v = ltVals(), st = LT.man ? 'man' : LT.idle ? 'idle' : 'run';
+  $$('[data-lt]').forEach(e => { const k = e.dataset.lt; e.textContent = k === 'st' ? (st === 'run' ? 'Counting' : st === 'man' ? 'Paused' : 'Paused · no activity') : ltFmt(v[k]); });
+  $$('.lt-box').forEach(b => { if (b.dataset.st !== st) b.dataset.st = st; });
+  $$('[data-lt-act="pause"]').forEach(b => { b.textContent = LT.man ? '▶ Resume' : '❚❚ Pause'; b.setAttribute('aria-pressed', String(LT.man)); });
+}
+const ltAct = () => { LT.act = Date.now(); if (LT.pend) { LT.conf += LT.pend; LT.pend = 0; } if (LT.idle) { LT.idle = false; ltPaint(); } };
+['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'scroll'].forEach(ev => addEventListener(ev, ltAct, { passive: true }));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { LT.last = LT.act = Date.now(); LT.idle = false; } });
+addEventListener('pagehide', () => ltCommit(true));
+setInterval(() => {
+  const now = Date.now(), dt = Math.min(Math.max(0, now - LT.last), 5000); LT.last = now;
+  if (!LT.id) return;
+  if (!LT.man && document.visibilityState === 'visible') {
+    const since = now - LT.act;
+    if (since >= LT_IDLE) { if (!LT.idle) { LT.idle = true; LT.pend = 0; } }
+    else if (since <= LT_GRACE) { LT.conf += LT.pend + dt; LT.pend = 0; }
+    else LT.pend += dt;
+  }
+  if (LT.conf >= 15000) ltCommit();
+  ltPaint();
+}, 1000);
+(() => {   // narrower screens: a small pill on the right, above the report button; tap it for details
+  const b = document.createElement('div'); b.id = 'ltFab'; b.className = 'lt-fab lt-box';
+  b.innerHTML = `<div class="lt-more" id="ltMore" hidden><p class="lt-h">Time on this lecture</p>
+<dl><div><dt>This lecture</dt><dd data-lt="tot">00:00</dd></div><div><dt>This sitting</dt><dd data-lt="sit">00:00</dd></div><div><dt>Today, all lectures</dt><dd data-lt="day">00:00</dd></div></dl>
+<div class="lt-row"><span class="lt-st"><i class="lt-dot" aria-hidden="true"></i><span data-lt="st"></span></span><button type="button" class="btn sm" data-lt-act="pause">❚❚ Pause</button></div>
+<p class="lt-note">Counts while this lecture is open and you are active. Stops when you leave the page, switch apps, or after 5 minutes without scrolling or touching.</p></div>
+<button type="button" class="lt-pill" aria-expanded="false" aria-controls="ltMore" aria-label="Time on this lecture. Tap for details"><i class="lt-dot" aria-hidden="true"></i><span role="timer" data-lt="tot">00:00</span></button>`;
+  document.body.appendChild(b);
+  const more = $('#ltMore', b), pill = $('.lt-pill', b), shut = () => { more.hidden = true; pill.setAttribute('aria-expanded', 'false'); };
+  pill.addEventListener('click', () => { more.hidden = !more.hidden; pill.setAttribute('aria-expanded', String(!more.hidden)); });
+  document.addEventListener('click', e => {
+    const p = e.target.closest('[data-lt-act="pause"]');
+    if (p) { LT.man = !LT.man; if (LT.man) ltCommit(); else { LT.act = Date.now(); LT.idle = false; } ltPaint(); return; }
+    if (!more.hidden && !e.target.closest('#ltFab')) shut();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !more.hidden) shut(); });
+})();
 /* ================= admin ================= */
 function adminView() {
   return `<div class="wrap"><div class="ph"><p class="eyebrow">Admin</p><h1>Everyone’s progress</h1><p class="lead">Each person sees only their own progress; this page needs the admin key.</p></div>
