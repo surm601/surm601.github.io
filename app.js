@@ -1154,11 +1154,12 @@ async function vivaHome() {
  <a class="vx-step" href="#viva/c/${nx.id}"><b>2</b><div><h3>Rehearse a case aloud</h3><p>Next: ${esc(nx.title)}</p></div></a>
  <a class="vx-step" href="#viva/mock"><b>3</b><div><h3>Mock viva</h3><p>4 cases in 20 minutes, like the exam</p></div></a>
 </div>
+${D.cases.some(c => c.id === 'past-hesham-mvc-spleen') ? `<a class="vx-step vx-feat" href="#viva/c/past-hesham-mvc-spleen"><b>★</b><div><h3>Prof. Hesham's case</h3><p>The case from his revision session, his questions in his order: car crash, airway, pelvis, chest, shock, FAST, spleen${vSt('past-hesham-mvc-spleen') ? ` · last score ${vPct(vSt('past-hesham-mvc-spleen').s)}` : ''}</p></div></a>` : ''}
 <div class="vx-tools"><a class="btn" href="#viva/sprint">⚡ Skeleton sprint</a><a class="btn" href="#viva/danger">⛔ Danger list</a>${due.length ? `<a class="btn pri" href="#viva/c/${nx.id}">↺ ${due.length} case${due.length > 1 ? 's' : ''} due again</a>` : ''}</div>
 <div class="grid2 vx-cards">
  <div class="card"><p class="eyebrow">Your plan to the OSCE</p>
   <ol class="vx-plan"><li><b>First:</b> the answer order (one screen per framework) until each comes without a pause.</li>
-  <li><b>Priority cases</b> (asked before, trauma, life- or limb-threatening): <b>${aDone}/${tierA.length}</b> done. Then the rest, mixed.</li>
+  <li><b>Priority cases</b> (the 29 viva topics, with every real past case): <b>${aDone}/${tierA.length}</b> done. Then the rest, mixed.</li>
   <li><b>Each day:</b> cases that come back first, then one mock viva (with a friend as examiner if you can), then the danger list.</li>
   <li><b>Exam morning (15–20 min):</b> the 5 S and skeletons aloud once, the danger list once. No new cases, no mock. Sleep the night before.</li></ol></div>
  <div class="card"><p class="eyebrow">How you answer, by part</p>${Object.keys(fr).length ? Object.keys(VD.fr).filter(k => fr[k]).map(k => { const p = fr[k][1] ? fr[k][0] / fr[k][1] : 0; return `<div class="vx-wrow"><span>${esc(vFname(k))}</span>${bar(p, vCls(p))}<b>${vPct(p)}</b></div>`; }).join('') : '<p class="small muted">After your first cases, this shows which part of your answers is weakest (history, investigations, management…), so you know which framework to drill.</p>'}

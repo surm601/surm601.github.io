@@ -702,3 +702,6 @@ body.bare .lt-fab, body:has(#modal:not([hidden])) .lt-fab, body:has(.rail.open) 
 @media (max-width: 560px) { .vx-head { flex-direction: column; } .vx-mi { flex-direction: column; align-items: flex-start; } .vx-ask { font-size: 19px; } .vx-wrow { grid-template-columns: 7.5em 1fr 3em; } }
 .tabbar { grid-template-columns: repeat(6, 1fr) !important; }
 .rail-nav a em.nnew { background: var(--plum-soft); color: var(--plum); }
+
+.vx-feat { margin-top: 12px; border-color: var(--accent); }
+.vx-feat > b { background: var(--accent); color: #fff; }
