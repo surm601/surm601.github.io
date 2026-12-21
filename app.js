@@ -48,7 +48,7 @@ const readyTopics = () => M.topics.filter(t => t.ready);
 const DEV = LS.get('surm601:dev') || (() => { const d = Math.random().toString(36).slice(2, 10); LS.set('surm601:dev', d); return d; })();
 let CODE = null, S = null;
 const pkey = () => 'surm601:p:' + (CODE || 'local');
-function blank(name) { return { v: 3, name: name || '', created: Date.now(), topics: {}, q: {}, cards: {}, viva: {}, xp: {}, sec: {}, tm: {}, st: {}, badges: {}, ev: {}, best: { combo: 0 }, set: { goal: 150, t: 0 }, at: Date.now() }; }
+function blank(name) { return { v: 3, name: name || '', created: Date.now(), topics: {}, q: {}, cards: {}, viva: {}, xp: {}, sec: {}, tm: {}, st: {}, vc: {}, badges: {}, ev: {}, best: { combo: 0 }, set: { goal: 150, t: 0 }, at: Date.now() }; }
 /* 16 Dec 2026: the old "Urology Overview" page became two lectures (report #2): A = urology-orientation, B = hematuria-luts.
    Old reading ticks, answers, cards and viva marks move to the new pages. It runs on every state that is loaded or merged,
    so an old copy from the server or another device is moved too (the old id no longer exists, so it is safe to repeat). */
@@ -101,7 +101,7 @@ function merge(a, b) {
     if ((tb.lt || 0) > (ta.lt || 0)) { ta.last = tb.last; ta.lt = tb.lt; }
     for (const k of ['r1', 'r2']) if (tb[k] && (!ta[k] || tb[k] < ta[k])) ta[k] = tb[k];
   }
-  for (const k of ['q', 'cards', 'viva']) for (const [id, v] of Object.entries(b[k])) { const c = o[k][id]; if (!c || (v.t || 0) > (c.t || 0)) o[k][id] = v; }
+  for (const k of ['q', 'cards', 'viva', 'vc']) for (const [id, v] of Object.entries(b[k])) { const c = o[k][id]; if (!c || (v.t || 0) > (c.t || 0)) o[k][id] = v; }
   for (const [id, devs] of Object.entries(b.tm)) { const t = o.tm[id] = o.tm[id] || {}; for (const [dv, n] of Object.entries(devs)) t[dv] = Math.max(t[dv] || 0, n); }
   for (const k of ['xp', 'sec', 'st']) for (const [d, devs] of Object.entries(b[k])) { o[k][d] = o[k][d] || {}; for (const [dv, n] of Object.entries(devs)) o[k][d][dv] = Math.max(o[k][d][dv] || 0, n); }
   for (const [id, ts] of Object.entries(b.badges)) if (!o.badges[id] || ts < o.badges[id]) o.badges[id] = ts;
@@ -566,7 +566,7 @@ async function route(soft) {
   document.body.classList.remove('bare');
   const isT = /^[tf]-/.test(h); normTopics();
   if (soft && isT) { paintChrome(); return; }      // don't yank the reader when sync arrives
-  if (soft && (h === 'exam' || h === 'round' || h === 'cards') && RUN) { paintChrome(); return; }
+  if (soft && (h === 'exam' || h === 'round' || h === 'cards' || h.startsWith('viva')) && RUN) { paintChrome(); return; }
   clearPage(); closeRail(); RUN = null;
   const keepScroll = soft ? scrollY : 0;
   try {
@@ -575,13 +575,19 @@ async function route(soft) {
     else if (h === 'round') roundSetup();
     else if (h === 'exam') examSetup();
     else if (h === 'cards') cardsSetup();
+    else if (h === 'viva') await vivaHome();
+    else if (h === 'viva/frames') await vivaFrames();
+    else if (h === 'viva/mock') await vivaMock();
+    else if (h === 'viva/sprint') await vivaSprint();
+    else if (h === 'viva/danger') await vivaDanger();
+    else if (h.startsWith('viva/c/')) await vivaCase(h.slice(7));
     else if (h === 'mistakes') await mistakesView();
     else if (h === 'me') meView();
     else homeView();
   } catch (err) { console.error(err); main.innerHTML = `<div class="col"><div class="ph"><h1>Couldn’t open this page</h1><p class="lead">Check your connection and reload.</p></div></div>`; }
   paintChrome();
   const t = isT ? tmeta(h.slice(2).split('/')[0]) : null;
-  $('#tbTitle').textContent = t ? t.title : ({ round: 'Ward round', exam: 'Exam simulator', cards: 'Rapid recall', mistakes: 'My mistakes', me: 'My progress' }[h] || 'SURM 601');
+  $('#tbTitle').textContent = t ? t.title : ({ round: 'Ward round', exam: 'Exam simulator', cards: 'Rapid recall', mistakes: 'My mistakes', me: 'My progress' }[h] || (h.startsWith('viva') ? 'Viva practice' : '') || 'SURM 601');
   if (!isT || !h.includes('/')) window.scrollTo(0, keepScroll);
 }
 window.addEventListener('hashchange', () => route());
@@ -629,7 +635,7 @@ function homeView() {
  <div class="hero-top"><div><p class="hello">${greet()}${firstName() ? ', ' + esc(firstName()) : ''}</p><h1>${st.done === 0 ? 'Let’s scrub in.' : st.status === 'On track' ? 'You’re on track.' : st.status === 'Finished' ? 'Course complete.' : 'Keep the pace up.'}</h1>
   <div class="rankline"><span class="insignia">${rk.ab}</span><div><b>${esc(rk.name)}</b>${st.xp.toLocaleString()} XP${rk.next ? ` · ${(rk.next - st.xp).toLocaleString()} to ${esc(rk.nextName)}` : ''}</div></div>
   <div class="xpbar">${bar(rk.next ? (st.xp - rk.min) / (rk.next - rk.min) : 1)}<small><span>${esc(rk.ab)}</span><span>${rk.next ? esc(RANKS[rk.i + 1][2]) : '★'}</span></small></div></div>
-  <div class="count"><b>${dF}</b><span>days to the final · ${FINAL.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><div class="osce">OSCE in ${dO} days</div></div></div>
+  ${now < FINAL ? `<div class="count"><b>${dF}</b><span>days to the final · ${FINAL.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><div class="osce">OSCE in ${dO} days</div></div>` : `<div class="count"><b>${dO}</b><span>day${dO === 1 ? '' : 's'} to the OSCE · ${OSCE.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><a class="osce" href="#viva" style="color:inherit">🎙 Viva practice →</a></div>`}</div>
  <div class="hero-stats">
   <div class="hs"><span class="flame ${st.streak ? '' : 'off'}">🔥</span><div><span class="big">${st.streak}</span><small>day streak · best ${st.bestStreak}</small></div></div>
   <div class="hs">${ring(st.todayXP / goal, 46, 6, '', '#ffffff')}<div><span class="big">${st.todayXP}</span><small>of ${goal} XP today</small></div></div>
@@ -641,7 +647,7 @@ ${CFG.backend && !CODE ? `<div class="card" style="margin-top:16px;display:flex;
 <div class="grid2">
  <section class="card"><div class="plan-top"><div><h2>Today’s plan</h2><p class="sub" style="margin:0">${st.remaining > 0 ? `To finish both readings by the final: about <b>${Math.max(1, Math.round(st.perDay / (st.units / 2 / st.total)))} lecture readings</b> a day (≈${st.perDay} sections). Today: ${st.todaySec} sections.` : 'Both readings done. Now drill the questions.'}</p></div>${ring(st.todaySec / Math.max(1, st.perDay), 74, 8, `${st.todaySec}/${st.perDay}`)}</div>
   ${nx.length ? `<ul class="nextlist">${nx.map(x => `<li><a href="#t-${x.t.id}/s${x.i}"><span class="pass">${x.pass === 1 ? '1st' : '2nd'}</span><span>${esc(x.t.secs[x.i])}<small>${esc(x.t.title)}</small></span><span class="go">→</span></a></li>`).join('')}</ul>` : ''}
-  <div class="row" style="margin-top:14px">${lt ? `<a class="btn pri" href="#t-${lt.id}${last[1].last ? '/' + last[1].last : ''}">Continue: ${esc(lt.title)}</a>` : nx[0] ? `<a class="btn pri" href="#t-${nx[0].t.id}">Start reading</a>` : ''}<a class="btn" href="#round">🩺 Ward round</a>${mis ? `<a class="btn" href="#mistakes">↺ ${mis} mistakes</a>` : ''}</div>
+  <div class="row" style="margin-top:14px">${lt ? `<a class="btn pri" href="#t-${lt.id}${last[1].last ? '/' + last[1].last : ''}">Continue: ${esc(lt.title)}</a>` : nx[0] ? `<a class="btn pri" href="#t-${nx[0].t.id}">Start reading</a>` : ''}${now >= FINAL ? '<a class="btn" href="#viva">🎙 Viva practice</a>' : ''}<a class="btn" href="#round">🩺 Ward round</a>${mis ? `<a class="btn" href="#mistakes">↺ ${mis} mistakes</a>` : ''}</div>
  </section>
  <section class="card"><h2>Where you stand</h2><p class="sub">${st.ready} of ${st.total} lectures are written so far; the rest appear as they are finished.</p>
   <div class="mstats">
@@ -1101,6 +1107,313 @@ setInterval(() => {
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !more.hidden) shut(); });
 })();
+/* ================= viva / OSCE practice (Raed, 21 Dec 2026) =================
+   The method (reviewed by a medical-education reviewer): one answer order for any case (the 5 S and frameworks F1–F8/ATLS);
+   every case rehearsed ALOUD one examiner question at a time against a 40-second timer; the model answer stays hidden
+   until the student says he has answered; the "core" (headings + top item, ≤ 50 words) comes first, detail only "if pushed";
+   strict marking (Got = said unprompted and in time) and any unsafe answer fails the case; the answer-order hint fades after
+   the first attempt; missed cases come back soon (spacing); mock viva = 4 cases in 20 minutes; examiner mode for a friend. */
+let VD = null, VP = null, VM = null, VT = null, VREC = null;
+const MR_OK = typeof MediaRecorder !== 'undefined' && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+async function vivaData() {
+  if (VD) return VD;
+  VD = await getJSON('data/viva.json'); VD.byId = {}; VD.cases.forEach(c => { VD.byId[c.id] = c; });
+  VD.fr = {}; (VD.frames.frames || []).forEach(f => { VD.fr[f.id] = f; });
+  return VD;
+}
+const VFRE = [['ATLS', /primary survey|atls/i], ['F1', /summar|present the case|opening|first impression|your impression/i], ['F2', /differential|what else|could it be|causes/i], ['F8', /classif|grade|grading|score|staging|criteria/i], ['F7', /complicat|go wrong|deteriorat/i], ['F5', /investigat|test|imaging|scan|x-ray|bloods|confirm/i], ['F4', /examin|look for/i], ['F3', /history|would you ask/i]];
+const vFrame = s => s.frame || (VFRE.find(([, re]) => re.test(s.ask)) || ['F6'])[0];
+const vFname = id => (VD && VD.fr[id] && VD.fr[id].name) || id;
+const vSt = id => (S.vc || (S.vc = {}))[id];
+const vCls = s => s == null ? '' : s >= 0.8 ? 'good' : s >= 0.5 ? 'mid' : 'low';
+const vPct = s => Math.round((s || 0) * 100) + '%';
+const vTier = c => c.tier || (c.asked || c.group === 'trauma' || c.steps.some(s => vFrame(s) === 'ATLS') ? 'A' : 'B');
+function vDueText(t) { const m = Math.round((t - Date.now()) / 6e4); return m < 60 ? `in about ${Math.max(1, m)} minutes` : m < 24 * 60 ? `in about ${Math.round(m / 60)} hours` : `in ${Math.round(m / 1440)} day${m >= 2880 ? 's' : ''}`; }
+function vNext(D, not) {   // due first (weakest first), then never practised (tier A first), then the oldest
+  const now = Date.now(), cs = D.cases.filter(c => c.id !== not);
+  const due = cs.filter(c => vSt(c.id) && vSt(c.id).due <= now).sort((a, b) => vSt(a.id).s - vSt(b.id).s);
+  if (due.length) return due[0];
+  const fresh = cs.filter(c => !vSt(c.id)).sort((a, b) => vTier(a).localeCompare(vTier(b)));
+  if (fresh.length) return fresh[0];
+  return cs.sort((a, b) => vSt(a.id).t - vSt(b.id).t)[0];
+}
+
+async function vivaHome() {
+  const D = await vivaData(), now = Date.now(), m = D.frames.master || {};
+  const done = D.cases.filter(c => vSt(c.id)).length, due = D.cases.filter(c => vSt(c.id) && vSt(c.id).due <= now);
+  const tierA = D.cases.filter(c => vTier(c) === 'A'), aDone = tierA.filter(c => vSt(c.id)).length;
+  const fr = {}; D.cases.forEach(c => { const v = vSt(c.id); if (v && v.f) for (const [k, [a, mx]] of Object.entries(v.f)) { fr[k] = fr[k] || [0, 0]; fr[k][0] += a; fr[k][1] += mx; } });
+  const dO = Math.ceil((OSCE - now) / 864e5), nx = vNext(D);
+  const filt = LS.get('surm601:vf') || 'all';
+  main.innerHTML = `<div class="col vx">
+<div class="ph"><p class="eyebrow">Viva practice${dO > 0 ? ` · OSCE in ${dO} day${dO === 1 ? '' : 's'}` : ''}</p><h1>Say it in order, every case</h1>
+<p class="lead">The viva rewards a calm answer in a clear order. Learn one order, then rehearse each case <b>out loud</b>, one examiner question at a time, and mark yourself the way an examiner would.</p></div>
+<div class="vx-master big">${(m.steps || []).map((s, i) => `<span><i>${i + 1}</i>${esc(s)}</span>`).join('')}</div>
+<div class="vx-steps">
+ <a class="vx-step" href="#viva/frames"><b>1</b><div><h3>Learn the answer order</h3><p>The 5 S and 9 short frameworks, with drills</p></div></a>
+ <a class="vx-step" href="#viva/c/${nx.id}"><b>2</b><div><h3>Rehearse a case aloud</h3><p>Next: ${esc(nx.title)}</p></div></a>
+ <a class="vx-step" href="#viva/mock"><b>3</b><div><h3>Mock viva</h3><p>4 cases in 20 minutes, like the exam</p></div></a>
+</div>
+<div class="vx-tools"><a class="btn" href="#viva/sprint">⚡ Skeleton sprint</a><a class="btn" href="#viva/danger">⛔ Danger list</a>${due.length ? `<a class="btn pri" href="#viva/c/${nx.id}">↺ ${due.length} case${due.length > 1 ? 's' : ''} due again</a>` : ''}</div>
+<div class="grid2 vx-cards">
+ <div class="card"><p class="eyebrow">Your plan to the OSCE</p>
+  <ol class="vx-plan"><li><b>First:</b> the answer order (one screen per framework) until each comes without a pause.</li>
+  <li><b>Priority cases</b> (asked before, trauma, life- or limb-threatening): <b>${aDone}/${tierA.length}</b> done. Then the rest, mixed.</li>
+  <li><b>Each day:</b> cases that come back first, then one mock viva (with a friend as examiner if you can), then the danger list.</li>
+  <li><b>Exam morning (15–20 min):</b> the 5 S and skeletons aloud once, the danger list once. No new cases, no mock. Sleep the night before.</li></ol></div>
+ <div class="card"><p class="eyebrow">How you answer, by part</p>${Object.keys(fr).length ? Object.keys(VD.fr).filter(k => fr[k]).map(k => { const p = fr[k][1] ? fr[k][0] / fr[k][1] : 0; return `<div class="vx-wrow"><span>${esc(vFname(k))}</span>${bar(p, vCls(p))}<b>${vPct(p)}</b></div>`; }).join('') : '<p class="small muted">After your first cases, this shows which part of your answers is weakest (history, investigations, management…), so you know which framework to drill.</p>'}
+ <p class="small muted" style="margin-top:8px">${done} of ${D.cases.length} cases practised.</p></div>
+</div>
+<div class="chips vx-filter" id="vxF">${[['all', 'All cases'], ['A', 'Priority'], ['long', 'Long cases'], ['short', 'Short cases'], ['past', 'Real past cases'], ['asked', 'Topic asked before'], ['todo', 'Not practised']].map(([k, l]) => `<label><input type="radio" name="vf" value="${k}" ${filt === k ? 'checked' : ''}>${l}</label>`).join('')}</div>
+<div id="vxList">${vivaList(D, filt)}</div>
+<p class="small muted" style="margin-top:18px">Practising with a friend? Open a case and switch on <b>Examiner mode</b>: your friend sees the model answer and ticks the points while you speak.</p>
+</div>`;
+  $('#vxF').addEventListener('change', e => { LS.set('surm601:vf', e.target.value); $('#vxList').innerHTML = vivaList(D, e.target.value); });
+}
+function vivaList(D, f) {
+  const keep = c => { const v = vSt(c.id); return f === 'all' || (f === 'A' && vTier(c) === 'A') || (f === 'long' && c.kind === 'long') || (f === 'short' && c.kind === 'short') || (f === 'asked' && c.asked) || (f === 'past' && c.source) || (f === 'todo' && !v); };
+  const g = {}; D.cases.filter(keep).forEach(c => (g[c.system] = g[c.system] || []).push(c));
+  const ks = Object.keys(g); if (!ks.length) return '<p class="muted">No cases here.</p>';
+  return ks.map(k => `<h3 class="vx-g">${esc(k)} <small>${g[k].length}</small></h3><div class="vx-list">${g[k].map(c => { const v = vSt(c.id);
+    return `<a class="vx-case" href="#viva/c/${c.id}"><div><b>${esc(c.title)}</b><span class="small muted">${c.kind === 'long' ? 'Long case' : 'Short case'} · ${c.steps.length} questions${vTier(c) === 'A' ? ' · priority' : ''}${c.source ? ' · <span class="vx-asked">real past case</span>' : c.asked ? ` · <span class="vx-asked">topic asked before${c.asked > 1 ? ' ×' + c.asked : ''}</span>` : ''}</span></div>${v ? `<span class="vx-sc ${v.u ? 'low' : vCls(v.s)}">${v.u ? 'unsafe' : vPct(v.s)}</span>` : '<span class="vx-sc new">new</span>'}</a>`; }).join('')}</div>`).join('');
+}
+
+async function vivaFrames() {
+  const D = await vivaData(), F = D.frames, m = F.master || {};
+  main.innerHTML = `<div class="col vx"><p class="crumb"><a href="#viva">← Viva practice</a></p>
+<div class="ph"><p class="eyebrow">Step 1 · the answer order</p><h1>${esc(m.title || 'One order for every answer')}</h1></div>
+<div class="vx-master big">${(m.steps || []).map((s, i) => `<span><i>${i + 1}</i>${esc(s)}</span>`).join('')}</div>
+<ol class="vx-5s">${(m.detail || []).map((x, i) => `<li><b>${esc(m.steps[i])}:</b> ${esc(x)}</li>`).join('')}</ol>
+<div class="card vx-rules">${(F.rules || []).map(r => `<p>• ${esc(r)}</p>`).join('')}${(F.style || []).length ? `<p class="eyebrow" style="margin-top:12px">How examiners ask (from previous batches)</p>${F.style.map(r => `<p>• ${esc(r)}</p>`).join('')}` : ''}${m.bridge ? `<p class="vx-bridge"><b>If your mind goes blank, say:</b> “${esc(m.bridge)}”</p>` : ''}</div>
+<div class="card vx-drill" id="vxDrill"></div>
+${(F.frames || []).map(f => `<div class="card vx-frame" id="fr-${f.id}"><div class="vx-fh"><span class="vx-fid">${esc(f.id)}</span><h3>${esc(f.name)}</h3></div><p class="small muted">${esc(f.when)}</p>
+<div class="vx-heads">${f.heads.map((h, i) => `<span><i>${i + 1}</i>${esc(h)}</span>`).join('')}</div><p>${esc(f.tip)}</p><p class="vx-ex"><b>Say it like this:</b> ${esc(f.example)}</p></div>`).join('')}
+</div>`;
+  vivaDrill(D);
+}
+function vivaDrill(D, prev) {
+  const box = $('#vxDrill'); if (!box) return;
+  const fs = (D.frames.frames || []).filter(f => f.heads.length >= 3 && f.id !== prev), f = fs[Math.floor(Math.random() * fs.length)];
+  const order = shuffle(f.heads.map((h, i) => ({ h, i }))); let k = 0, err = 0;
+  box.innerHTML = `<p class="eyebrow">Drill · tap in order, saying each word aloud</p><h3>${esc(f.name)}</h3><p class="small muted">${esc(f.when)}</p><div class="vx-tiles">${order.map(o => `<button class="btn" data-i="${o.i}">${esc(o.h)}</button>`).join('')}</div><p class="small" id="vxDm"></p>`;
+  const h = e => {
+    const b = e.target.closest('[data-i]'); if (!b || b.disabled) return;
+    if (+b.dataset.i === k) {
+      b.disabled = true; b.classList.add('ok'); b.insertAdjacentHTML('afterbegin', `<i>${k + 1}</i>`); k++;
+      if (k === f.heads.length) { box.removeEventListener('click', h); $('#vxDm').innerHTML = `${err ? err + ' slip' + (err > 1 ? 's' : '') + '.' : 'Perfect.'} Now give a full answer out loud in this order for any case you know. <button class="btn sm" id="vxAgain">Next drill</button>`; $('#vxAgain').onclick = () => vivaDrill(D, f.id); if (!err) award(1, 'Answer order'); }
+    } else { err++; b.classList.add('no'); setTimeout(() => b.classList.remove('no'), 450); }
+  };
+  box.addEventListener('click', h);
+}
+
+/* ---------- one case, one question at a time ---------- */
+async function vivaCase(id) {
+  const D = await vivaData(), c = D.byId[id];
+  if (!c) { main.innerHTML = `<div class="col"><p class="crumb"><a href="#viva">← Viva practice</a></p><h1>Case not found</h1></div>`; return; }
+  const ex = LS.get('surm601:vxExam') === '1';
+  vStart(c, { exam: ex, hint: !vSt(id) });
+  vivaDraw();
+}
+function vStart(c, o) {
+  VP = { c, i: 0, marks: c.steps.map(s => (s.must || []).map(() => null)), danger: c.steps.map(() => false), exam: !!o.exam, mock: !!o.mock, hint: !!o.hint, shown: !!o.exam && !o.mock, said: false };
+  RUN = { kind: 'viva' };
+}
+const vStepScore = k => { const m = VP.marks[k]; return m.length ? m.reduce((a, x) => a + (x || 0), 0) / (2 * m.length) : 0; };
+function vivaDraw() {
+  const P = VP, c = P.c, s = c.steps[P.i], last = P.i === c.steps.length - 1;
+  vStopTimer(); vDropRec();
+  const fr = VD.fr[vFrame(s)];
+  main.innerHTML = `<div class="col vx vx-run">
+${P.mock ? vMockBar() : `<p class="crumb"><a href="#viva">← Viva practice</a></p>`}
+<div class="vx-head"><div><p class="eyebrow">${esc(c.system)} · ${c.kind === 'long' ? 'Long case' : 'Short case'}${c.source ? ' · <span class="vx-asked">real past case</span>' : c.asked ? ' · <span class="vx-asked">topic asked before</span>' : ''}</p><h1>${esc(c.title)}</h1>${c.source ? `<p class="small muted" style="margin:-4px 0 10px">From a previous exam: ${esc(c.source.replace(/^past batch:\s*/i, ''))}</p>` : ''}</div>
+${P.mock ? '' : `<label class="vx-mode"><input type="checkbox" id="vxExam" ${P.exam ? 'checked' : ''}> Examiner mode</label>`}</div>
+${bar(P.i / c.steps.length)}
+<div class="vx-stem"><span class="who" aria-hidden="true">Dr</span><div>${c.stem}</div></div>
+${P.i ? `<div class="vx-prev">${c.steps.slice(0, P.i).map((x, k) => `<div class="vx-done"><span class="vx-q">Q${k + 1}</span><span>${esc(x.ask)}</span>${P.mock ? '' : `<span class="vx-sc ${P.danger[k] ? 'low' : vCls(vStepScore(k))}">${P.danger[k] ? 'unsafe' : vPct(vStepScore(k))}</span>`}</div>`).join('')}</div>` : ''}
+<div class="vx-card" id="vxStep">
+ <p class="vx-qn">Question ${P.i + 1} of ${c.steps.length}</p>
+ <p class="vx-ask">${esc(s.ask)}</p>
+ ${s.given ? `<div class="vx-given">${s.given}</div>` : ''}
+ ${P.exam && !P.mock ? `<p class="vx-exnote">Examiner: read the question aloud. Interrupt at about 30 s if the answer wanders, and ask “Why?” once. Tick “Got” only if it was said without help.</p>` : ''}
+ ${fr ? `<div class="vx-hint ${P.hint ? '' : 'off'}"><button class="linkbtn" id="vxHint">${P.hint ? 'Hide' : 'Show'} the answer order</button><div class="vx-heads sm">${P.hint ? fr.heads.map((h, i) => `<span><i>${i + 1}</i>${esc(h)}</span>`).join('') : ''}</div></div>` : ''}
+ ${P.shown ? vReveal(s, P.i) : vControls(c)}
+</div>
+<div class="row vx-nav"><button class="btn ghost" id="vxEnd">${P.mock ? 'Stop the mock' : 'End case'}</button><button class="btn pri" id="vxNext" ${P.shown || P.mock ? '' : 'disabled'}>${last ? (P.mock ? 'Mark this case →' : 'Finish the case') : 'Next question →'}</button></div>
+</div>`;
+  vBind();
+}
+function vControls(c) {
+  const T = VP.mock ? 0 : 40;
+  return `<div class="vx-ctrl">${T ? `<div class="vx-timer" id="vxT"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9" class="tr"/><circle cx="18" cy="18" r="15.9" class="tf" id="vxTf" pathLength="100" stroke-dasharray="100 100"/></svg><b id="vxTs">${T}</b></div>` : ''}
+<div class="vx-cb"><p class="small">${VP.mock ? 'Answer out loud, then go on. You mark all the answers at the end of the case.' : 'Answer <b>out loud</b> in order: core first, about 40 seconds. Then open the model answer.'}</p>
+<div class="row">${MR_OK ? '<button class="btn sm" id="vxRec">🎙 Record</button>' : ''}${VP.mock ? '' : '<button class="btn sm pri" id="vxShow">I said my answer · show me</button>'}</div><div id="vxAud"></div></div></div>`;
+}
+function vReveal(s, k) {
+  const m = VP.marks[k], who = VP.exam ? 'the candidate' : 'you';
+  return `<div class="vx-mark" data-k="${k}">
+<div class="vx-core"><p class="eyebrow">Core answer · say this in about 40 s</p>${s.core || s.answer}</div>
+${s.core && s.answer ? `<details class="vx-more"><summary>If the examiner pushes: the fuller answer</summary><div>${s.answer}</div></details>` : ''}
+<div class="vx-must"><p class="eyebrow">Marking points: what did ${who} say?</p>${(s.must || []).map((x, j) => `<div class="vx-mi" data-j="${j}"><span>${esc(x)}</span><div class="vx-mb">${[[2, '✓ Got'], [1, '½ Partly'], [0, '✗ Missed']].map(([v, l]) => `<button class="btn sm${m[j] === v ? ' on v' + v : ''}" data-v="${v}">${l}</button>`).join('')}</div></div>`).join('')}
+<p class="small muted">“Got” only if it was said without help and in time.</p></div>
+${(s.danger || []).length ? `<div class="vx-danger"><label><input type="checkbox" class="vx-dg" ${VP.danger[k] ? 'checked' : ''}> ${VP.exam ? 'The candidate' : 'I'} said or did one of these (an unsafe answer fails the case):</label><ul>${s.danger.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}</div>`;
+}
+function vBind() {
+  const P = VP;
+  const ex = $('#vxExam'); if (ex) ex.onchange = () => { LS.set('surm601:vxExam', ex.checked ? '1' : '0'); P.exam = ex.checked; if (ex.checked) P.shown = true; vivaDraw(); };
+  const hb = $('#vxHint'); if (hb) hb.onclick = () => { P.hint = !P.hint; vivaDraw(); };
+  const sh = $('#vxShow'); if (sh) sh.onclick = () => { P.shown = true; vivaDraw(); };
+  if (!P.shown && !P.mock) vStartTimer(40);
+  const rec = $('#vxRec'); if (rec) rec.onclick = () => vRecord(rec);
+  vBindMarks($('#vxStep'));
+  $('#vxNext').onclick = () => {
+    if (P.i + 1 < P.c.steps.length) { P.i++; P.shown = P.exam && !P.mock; vivaDraw(); const el = $('#vxStep'); if (el) window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 90); }
+    else if (P.mock) vMockReview(); else vivaFinish(P.c.steps.length);
+  };
+  $('#vxEnd').onclick = () => { if (P.mock) vMockEnd(true); else vivaFinish(P.i + (P.shown ? 1 : 0)); };
+}
+function vBindMarks(root) {
+  if (!root) return;
+  root.addEventListener('click', e => {
+    const b = e.target.closest('.vx-mb .btn'); if (!b) return;
+    const k = +b.closest('.vx-mark').dataset.k, j = +b.closest('.vx-mi').dataset.j;
+    VP.marks[k][j] = +b.dataset.v; $$('.btn', b.parentNode).forEach(x => { x.className = 'btn sm' + (x === b ? ' on v' + x.dataset.v : ''); });
+  });
+  root.addEventListener('change', e => { const d = e.target.closest('.vx-dg'); if (d) VP.danger[+d.closest('.vx-mark').dataset.k] = d.checked; });
+}
+function vStopTimer() { if (VT) { clearInterval(VT); VT = null; } }
+function vStartTimer(sec) {
+  const t0 = Date.now(), f = $('#vxTf'), s = $('#vxTs'), box = $('#vxT'); if (!f) return;
+  VT = setInterval(() => {
+    const left = Math.max(0, sec - (Date.now() - t0) / 1000); s.textContent = Math.ceil(left); f.setAttribute('stroke-dasharray', `${(left / sec) * 100} 100`);
+    if (!left) { vStopTimer(); box.classList.add('up'); s.textContent = '0'; const b = $('#vxShow'); if (b) b.classList.add('pulse'); }
+  }, 250);
+  cleanup.push(vStopTimer);
+}
+function vDropRec() { if (VREC) { VREC._drop = true; try { VREC.stop(); } catch (e) { } VREC = null; } }
+async function vRecord(btn) {
+  if (VREC) { VREC.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), chunks = [], mr = new MediaRecorder(stream);
+    mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    mr.onstop = () => {
+      stream.getTracks().forEach(t => t.stop()); if (VREC === mr) VREC = null; if (mr._drop) return;
+      const url = URL.createObjectURL(new Blob(chunks, { type: mr.mimeType || 'audio/webm' })), a = $('#vxAud');
+      if (a) a.innerHTML = `<audio controls src="${url}"></audio><p class="small muted">Listen once: was it in order, and did you sound sure? (The recording stays on this device only.)</p>`;
+      if (btn.isConnected) { btn.textContent = '🎙 Record again'; btn.classList.remove('rec'); }
+    };
+    mr.start(); VREC = mr; btn.textContent = '■ Stop'; btn.classList.add('rec');
+    cleanup.push(vDropRec);
+  } catch (e) { toast('No microphone access. You can still answer out loud.'); }
+}
+function vCaseScore(n) { let t = 0; for (let k = 0; k < n; k++) t += vStepScore(k); return n ? t / n : 0; }
+function vSave(c, n, sc, unsafe) {
+  const prev = vSt(c.id), now = Date.now(), f = {};
+  c.steps.slice(0, n).forEach((s, k) => { const fr = vFrame(s), m = VP.marks[k]; f[fr] = f[fr] || [0, 0]; f[fr][0] += m.reduce((a, x) => a + (x || 0), 0); f[fr][1] += 2 * m.length; });
+  const good = sc >= 0.8 && !unsafe, k = good ? ((prev && prev.k) || 0) + 1 : 0;
+  const gap = unsafe || sc < 0.5 ? 20 * 6e4 : !good ? 6 * 36e5 : [24, 72, 168][Math.min(k - 1, 2)] * 36e5;
+  const firstToday = !prev || dkey(new Date(prev.t)) !== dkey();
+  S.vc[c.id] = { s: Math.round(sc * 100) / 100, n: ((prev && prev.n) || 0) + 1, t: now, due: now + gap, k, f, u: unsafe ? 1 : 0 };
+  if (firstToday) award(5 + Math.round(10 * sc), 'Viva case rehearsed'); else { save(); paintChrome(); }
+  return S.vc[c.id];
+}
+function vStepsHTML(c, n) {
+  return c.steps.slice(0, n).map((s, k) => `<div class="vx-done"><span class="vx-q">Q${k + 1}</span><span>${esc(s.ask)}<small class="muted"> · ${esc(vFname(vFrame(s)))}</small></span><span class="vx-sc ${VP.danger[k] ? 'low' : vCls(vStepScore(k))}">${VP.danger[k] ? 'unsafe' : vPct(vStepScore(k))}</span></div>`).join('');
+}
+function vivaFinish(n) {
+  vStopTimer(); vDropRec(); const P = VP, c = P.c;
+  if (!n) { RUN = null; location.hash = '#viva'; return; }
+  const unsafe = P.danger.slice(0, n).some(Boolean), raw = vCaseScore(n), sc = unsafe ? Math.min(raw, 0.4) : raw, st = vSave(c, n, sc, unsafe);
+  if (sc >= 0.8 && !unsafe) confetti(90);
+  const nx = vNext(VD, c.id); RUN = null;
+  main.innerHTML = `<div class="col vx"><p class="crumb"><a href="#viva">← Viva practice</a></p><p class="eyebrow">${esc(c.title)}</p>
+<h1>${unsafe ? 'Unsafe answer: case failed' : sc >= 0.8 ? 'A confident pass' : sc >= 0.5 ? 'Borderline: one more go' : 'Not yet: it comes back soon'}</h1>
+<div class="vx-big ${unsafe ? 'low' : vCls(sc)}">${vPct(sc)}</div>
+<p class="muted">${unsafe ? 'One unsafe answer fails a viva case even when the rest is good. Read the danger points again. ' : ''}This case comes back ${vDueText(st.due)}.</p>
+<div class="vx-sum">${vStepsHTML(c, n)}</div>
+${(c.pearls || []).length ? `<div class="card vx-pearls"><p class="eyebrow">Examiner favourites</p><ul>${c.pearls.map(p => `<li>${p}</li>`).join('')}</ul></div>` : ''}
+<div class="row" style="margin-top:16px"><a class="btn pri" href="#viva/c/${nx.id}">Next: ${esc(nx.title)}</a><button class="btn" id="vxRe">Repeat this case</button><a class="btn" href="#viva">All cases</a></div></div>`;
+  $('#vxRe').onclick = () => { vStart(c, { exam: P.exam, hint: false }); vivaDraw(); window.scrollTo(0, 0); };
+  window.scrollTo(0, 0);
+}
+
+/* ---------- mock viva: 4 cases, 20 minutes ---------- */
+async function vivaMock() {
+  const D = await vivaData();
+  main.innerHTML = `<div class="col vx"><p class="crumb"><a href="#viva">← Viva practice</a></p>
+<div class="ph"><p class="eyebrow">Mock viva</p><h1>4 cases · 20 minutes</h1><p class="lead">Two general-surgery long cases and two subspecialty short cases, like the real exam. One clock for everything: about 5 minutes a case. Answer each question out loud and move on; you mark all your answers at the end of each case.</p></div>
+<form class="setup" id="vxMf"><fieldset><legend>Who marks?</legend><div class="chips"><label><input type="radio" name="who" value="self" checked>I mark myself after each case</label><label><input type="radio" name="who" value="friend">A friend is the examiner (sees the answers and ticks as I speak)</label></div></fieldset>
+<fieldset><legend>Cases</legend><div class="chips"><label><input type="radio" name="pick" value="weak" checked>My weakest and unpractised first</label><label><input type="radio" name="pick" value="any">Completely random</label><label><input type="radio" name="pick" value="asked">Asked-before topics and real past cases only</label></div></fieldset>
+<div class="row"><button class="btn pri" type="submit">Start the clock</button><span class="err" id="vxMe"></span></div></form></div>`;
+  $('#vxMf').addEventListener('submit', e => {
+    e.preventDefault(); const who = $('input[name=who]:checked').value, pick = $('input[name=pick]:checked').value;
+    const pool = k => { let cs = D.cases.filter(c => c.kind === k && (pick !== 'asked' || c.asked)); shuffle(cs); if (pick === 'weak') cs.sort((a, b) => (vSt(a.id) ? vSt(a.id).s + 0.01 : -1) - (vSt(b.id) ? vSt(b.id).s + 0.01 : -1)); const out = []; for (const c of cs) if (out.length < 2 && !out.some(x => x.system === c.system)) out.push(c); for (const c of cs) if (out.length < 2 && !out.includes(c)) out.push(c); return out; };
+    const cases = shuffle(pool('long').concat(pool('short')));
+    if (cases.length < 2) { $('#vxMe').textContent = 'Not enough cases for this choice yet.'; return; }
+    VM = { cases, k: 0, t0: Date.now(), dur: 20 * 6e4, res: [], friend: who === 'friend' };
+    VM.iv = setInterval(vMockTick, 1000); cleanup.push(() => clearInterval(VM && VM.iv));
+    vMockCase();
+  });
+}
+function vMockCase() { const c = VM.cases[VM.k]; vStart(c, { mock: !VM.friend, exam: VM.friend, hint: false }); if (VM.friend) { VP.mockFriend = true; } VP.mock = true; VP.shown = VM.friend; vivaDraw(); window.scrollTo(0, 0); }
+function vMockBar() { return `<div class="vx-mbar"><span>Mock viva · case ${VM.k + 1} of ${VM.cases.length}</span><b id="vxMt">${vClock()}</b></div>`; }
+function vClock() { const l = Math.max(0, VM.dur - (Date.now() - VM.t0)), m = Math.floor(l / 6e4), s = Math.floor(l % 6e4 / 1000); return `${m}:${pad(s)}`; }
+function vMockTick() {
+  if (!VM) return; const el = $('#vxMt'); if (el) { el.textContent = vClock(); el.classList.toggle('low', VM.dur - (Date.now() - VM.t0) < 3 * 6e4); }
+  if (Date.now() - VM.t0 >= VM.dur && !VM.over) { VM.over = true; toast('⏱ Time is up. Mark what you answered.'); if (VP && VP.mock && !VM.reviewing) vMockReview(); }
+}
+function vMockReview() {
+  vStopTimer(); vDropRec(); const P = VP, c = P.c, n = VM.over ? Math.min(c.steps.length, P.i + 1) : c.steps.length; VM.reviewing = true;
+  main.innerHTML = `<div class="col vx vx-run">${vMockBar()}<p class="eyebrow">${esc(c.system)} · ${c.kind === 'long' ? 'Long case' : 'Short case'}</p><h1>Mark case ${VM.k + 1}: ${esc(c.title)}</h1>
+<p class="muted">Be strict: “Got” only if you said it without help.</p><div id="vxRev">${c.steps.slice(0, n).map((s, k) => `<div class="vx-card"><p class="vx-qn">Question ${k + 1}</p><p class="vx-ask">${esc(s.ask)}</p>${s.given ? `<div class="vx-given">${s.given}</div>` : ''}${vReveal(s, k)}</div>`).join('')}</div>
+<div class="row vx-nav"><button class="btn pri" id="vxMn">${VM.k + 1 < VM.cases.length && !VM.over ? 'Save and start the next case →' : 'See the result'}</button></div></div>`;
+  vBindMarks($('#vxRev'));
+  $('#vxMn').onclick = () => {
+    const unsafe = P.danger.slice(0, n).some(Boolean), raw = vCaseScore(n), sc = unsafe ? Math.min(raw, 0.4) : raw;
+    vSave(c, n, sc, unsafe); VM.res.push({ c, sc, unsafe, n }); VM.reviewing = false;
+    if (VM.k + 1 < VM.cases.length && !VM.over) { VM.k++; vMockCase(); } else vMockEnd();
+  };
+  window.scrollTo(0, 0);
+}
+function vMockEnd(stopped) {
+  if (!VM) return; clearInterval(VM.iv); vStopTimer(); vDropRec();
+  if (stopped && !VM.res.length) { VM = null; RUN = null; location.hash = '#viva'; return; }
+  const r = VM.res, avg = r.length ? r.reduce((a, x) => a + x.sc, 0) / r.length : 0, used = Math.min(VM.dur, Date.now() - VM.t0);
+  const fr = {}; r.forEach(x => { const v = vSt(x.c.id); if (v && v.f) for (const [k, [a, m]] of Object.entries(v.f)) { fr[k] = fr[k] || [0, 0]; fr[k][0] += a; fr[k][1] += m; } });
+  const weak = Object.entries(fr).map(([k, [a, m]]) => [k, m ? a / m : 0]).sort((a, b) => a[1] - b[1])[0];
+  RUN = null; VM = null; if (avg >= 0.8) confetti(140);
+  main.innerHTML = `<div class="col vx"><p class="crumb"><a href="#viva">← Viva practice</a></p><p class="eyebrow">Mock viva result</p>
+<h1>${r.some(x => x.unsafe) ? 'An unsafe answer: fix it before the exam' : avg >= 0.8 ? 'Exam-ready on these cases' : avg >= 0.5 ? 'Close: polish the weak parts' : 'Keep rehearsing: you will get there'}</h1>
+<div class="vx-big ${vCls(avg)}">${vPct(avg)}</div><p class="muted">${r.length} case${r.length === 1 ? '' : 's'} in ${Math.round(used / 6e4)} minutes.${weak ? ` Weakest part: <b>${esc(vFname(weak[0]))}</b> (${vPct(weak[1])}) → drill that framework next.` : ''}</p>
+<div class="vx-sum">${r.map(x => `<a class="vx-case" href="#viva/c/${x.c.id}"><div><b>${esc(x.c.title)}</b><span class="small muted">${x.c.kind === 'long' ? 'Long case' : 'Short case'}</span></div><span class="vx-sc ${x.unsafe ? 'low' : vCls(x.sc)}">${x.unsafe ? 'unsafe' : vPct(x.sc)}</span></a>`).join('')}</div>
+<div class="row" style="margin-top:16px"><a class="btn pri" href="#viva/mock">Another mock viva</a>${weak ? `<a class="btn" href="#viva/frames">Drill ${esc(vFname(weak[0]))}</a>` : ''}<a class="btn" href="#viva">Viva practice</a></div></div>`;
+  window.scrollTo(0, 0);
+}
+
+/* ---------- skeleton sprint and danger list ---------- */
+async function vivaSprint() {
+  const D = await vivaData(), pool = [];
+  D.cases.forEach(c => c.steps.forEach((s, k) => { if (s.core) pool.push({ c, s, k }); }));
+  shuffle(pool); const run = { pool: pool.slice(0, 10), i: 0, got: 0 }; RUN = { kind: 'viva' };
+  const draw = () => {
+    vStopTimer(); const x = run.pool[run.i];
+    if (!x) { RUN = null; main.innerHTML = `<div class="col vx"><p class="crumb"><a href="#viva">← Viva practice</a></p><p class="eyebrow">Skeleton sprint</p><h1>${run.got} of ${run.pool.length} skeletons in time</h1><p class="muted">Skeletons are how an answer starts: the headings in order with the first item under each.</p><div class="row"><a class="btn pri" href="#viva/sprint" id="vxSa">Another sprint</a><a class="btn" href="#viva">Viva practice</a></div></div>`; $('#vxSa').onclick = e => { e.preventDefault(); vivaSprint(); }; if (run.got >= 7) award(3, 'Skeleton sprint'); return; }
+    const fr = VD.fr[vFrame(x.s)];
+    main.innerHTML = `<div class="col vx vx-run"><p class="crumb"><a href="#viva">← Viva practice</a> · Skeleton sprint ${run.i + 1}/${run.pool.length}</p>
+<div class="vx-card"><p class="small muted">${esc(x.c.title)}</p><p class="vx-ask">${esc(x.s.ask)}</p>
+<div class="vx-ctrl"><div class="vx-timer" id="vxT"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9" class="tr"/><circle cx="18" cy="18" r="15.9" class="tf" id="vxTf" pathLength="100" stroke-dasharray="100 100"/></svg><b id="vxTs">15</b></div>
+<div class="vx-cb"><p class="small">In 15 seconds, say only the <b>headings in order with the first item under each</b>${fr ? ` (${esc(fr.name)})` : ''}.</p><button class="btn sm pri" id="vxSs">Show the core</button></div></div><div id="vxSc"></div></div></div>`;
+    vStartTimer(15);
+    $('#vxSs').onclick = () => { vStopTimer(); $('#vxSc').innerHTML = `<div class="vx-core">${x.s.core}</div><div class="row"><button class="btn" data-g="1">✓ I had the skeleton</button><button class="btn" data-g="0">✗ Not yet</button></div>`; $('#vxSc').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; run.got += +b.dataset.g; run.i++; draw(); window.scrollTo(0, 0); }; $('#vxSs').remove(); };
+  };
+  draw();
+}
+async function vivaDanger() {
+  const D = await vivaData(), g = {};
+  D.cases.forEach(c => { const ds = []; c.steps.forEach(s => (s.danger || []).forEach(d => ds.push(d))); if (ds.length) (g[c.system] = g[c.system] || []).push({ c, ds }); });
+  main.innerHTML = `<div class="col vx"><p class="crumb"><a href="#viva">← Viva practice</a></p><div class="ph"><p class="eyebrow">Danger list</p><h1>What fails a viva case</h1><p class="lead">An unsafe answer fails the case even when the rest is good. Read the case, cover the list, say what you must never do, then open it.</p></div>
+${Object.entries(g).map(([sys, xs]) => `<h3 class="vx-g">${esc(sys)}</h3>${xs.map(x => `<details class="card vx-dl"><summary><b>${esc(x.c.title)}</b><span class="small muted"> · ${x.ds.length} unsafe answer${x.ds.length > 1 ? 's' : ''}</span></summary><ul>${x.ds.map(d => `<li>${esc(d)}</li>`).join('')}</ul></details>`).join('')}`).join('')}</div>`;
+}
+
 /* ================= admin ================= */
 function adminView() {
   return `<div class="wrap"><div class="ph"><p class="eyebrow">Admin</p><h1>Everyone’s progress</h1><p class="lead">Each person sees only their own progress; this page needs the admin key.</p></div>
