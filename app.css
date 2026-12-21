@@ -767,3 +767,4 @@ body.bare .lt-fab, body:has(#modal:not([hidden])) .lt-fab, body:has(.rail.open) 
   .vx-aztbl td[data-l]::before { content: attr(data-l); display: block; margin: 0 0 2px; font: 700 11px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
   .vx-aztbl td[data-l]:empty { display: none; }
 }
+.vx-past { border-color: var(--plum, #6b3fa0); } .vx-past > b { background: var(--plum, #6b3fa0); color: #fff; font-size: 17px; }

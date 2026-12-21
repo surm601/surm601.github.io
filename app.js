@@ -577,9 +577,9 @@ async function route(soft) {
     else if (h === 'cards') cardsSetup();
     else if (h === 'viva') await vivaHome();
     else if (h === 'viva/learn' || h.startsWith('viva/learn#') || h === 'viva/frames') await vivaLearn();
-    else if (h === 'viva/study') await vivaStudy();
+    else if (h === 'viva/study' || h === 'viva/study/past') await vivaStudy(h.endsWith('/past'));
     else if (h === 'viva/ref') await vivaRef();
-    else if (h === 'viva/test') await vivaTest();
+    else if (h === 'viva/test' || h === 'viva/test/past') { if (h.endsWith('/past')) LS.set('surm601:vf', 'past'); await vivaTest(); }
     else if (h.startsWith('viva/s/')) await vivaSheet(h.slice(7));
     else if (h === 'viva/mock') await vivaMock();
     else if (h === 'viva/sprint') await vivaSprint();
@@ -1278,6 +1278,7 @@ async function vivaHome() {
  <a class="vx-stage" href="#viva/test"><b>3</b><div><h3>Test yourself</h3><p>After you have studied a topic: case by case aloud with the answer hidden until you have spoken, then the 20-minute mock viva.</p><span class="vx-stat">Tested ${tested}/${n}</span></div></a>
 </div>
 ${H ? `<div class="vx-feat2"><b>★</b><div><h3>Prof. Hesham's case</h3><p>The case from his revision session, his questions in his order: car crash, airway, pelvis, chest, shock, FAST, spleen.</p><div class="row"><a class="btn pri sm" href="#viva/s/${H.id}">Study it</a><a class="btn sm" href="#viva/c/${H.id}">Test me on it</a>${vReadChip(H.id)}</div></div></div>` : ''}
+<div class="vx-feat2 vx-past"><b>📁</b><div><h3>Real cases from previous exams (${D.cases.filter(c => c.source).length})</h3><p>The cases examiners actually asked in past batches, in their order, with the answers corrected to current guidelines.</p><div class="row"><a class="btn pri sm" href="#viva/study/past">Study them</a><a class="btn sm" href="#viva/test/past">Test me on them</a></div></div></div>
 <div class="grid2 vx-cards">
  <div class="card"><p class="eyebrow">Your plan to the OSCE</p>
   <ol class="vx-plan"><li><b>Once:</b> learn the method (stage 1).</li>
@@ -1322,8 +1323,8 @@ ${(F.frames || []).map(f => `<div class="card vx-frame" id="fr-${f.id}"><div cla
   const hh = location.hash.match(/#(fr|az)$/); if (hh) { const e = $('#' + hh[1]); if (e) setTimeout(() => e.scrollIntoView(), 50); }
 }
 
-async function vivaStudy() {
-  const D = await vivaData(), order = vOrder(D), n = D.cases.length, read = D.cases.filter(c => vRead(c.id)).length;
+async function vivaStudy(past) {   // past: only the real cases from previous exams (student ticket 5, 21 Dec)
+  const D = await vivaData(), order = vOrder(D).filter(c => !past || c.source), n = past ? order.length : D.cases.length, read = order.filter(c => vRead(c.id)).length;
   const row = c => `<a class="vx-case" href="#viva/s/${c.id}"><div><b>${esc(c.title)}</b><span class="small muted">${vCaseMeta(c)}</span></div>${vReadChip(c.id)}</a>`;
   const secs = (D.frames.sections || []).map(([k, name]) => {
     const ts = (D.frames.topics || []).filter(t => t.sec === k).map(t => { const cs = order.filter(c => (c.topics || [])[0] === t.n); if (!cs.length) return '';
@@ -1332,13 +1333,14 @@ async function vivaStudy() {
     return `<h2 class="vx-h2">${k}. ${esc(name)}</h2>${ts}`; }).join('');
   const rest = D.rest || [];
   main.innerHTML = `<div class="col vx"><p class="crumb"><a href="#viva">← Viva practice</a></p>
-<div class="ph"><p class="eyebrow">Stage 2 · study the cases</p><h1>Study the cases</h1>
+<div class="ph"><p class="eyebrow">Stage 2 · study the cases</p><h1>${past ? 'Real cases from previous exams' : 'Study the cases'}</h1>
 <p class="lead">Read each case twice: once to understand why each answer follows, then aloud, saying each answer in its order. When you can say the core answers before your eyes reach them, test that topic.</p></div>
+<div class="chips vx-filter" style="margin:6px 0 10px"><a class="btn sm${past ? '' : ' pri'}" href="#viva/study">All ${D.cases.length} cases</a><a class="btn sm${past ? ' pri' : ''}" href="#viva/study/past">📁 Only the ${D.cases.filter(c => c.source).length} real past-exam cases</a></div>
 <p class="small"><a href="#viva/ref">📋 Scores and normal values</a>: every score table and normal range in one page.</p>
 <div class="vx-prog">${bar(n ? read / n : 0, 'good')}<span class="small muted">${read} of ${n} cases read</span></div>
 ${vRead('_method') ? '' : `<p class="vx-bridge"><b>Not done yet:</b> <a href="#viva/learn">learn the method first</a> (about 20 minutes); every case below uses it.</p>`}
 ${secs}
-${rest.length ? `<h2 class="vx-h2">More cases (beyond the 29 topics)</h2><p class="muted small">Vascular, plastics, upper GI cancers and others: useful if you have time after the 29 topics.</p><div class="vx-list">${rest.map(row).join('')}</div>` : ''}
+${rest.length && !past ? `<h2 class="vx-h2">More cases (beyond the 29 topics)</h2><p class="muted small">Vascular, plastics, upper GI cancers and others: useful if you have time after the 29 topics.</p><div class="vx-list">${rest.map(row).join('')}</div>` : ''}
 </div>`;
 }
 
