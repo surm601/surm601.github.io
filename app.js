@@ -1148,6 +1148,33 @@ function vNext(D, not) {   // due first (weakest first), then never practised (t
   return cs.sort((a, b) => vSt(a.id).t - vSt(b.id).t)[0];
 }
 
+/* ---------- abbreviations in the viva (ticket 9, 21 Dec): tap an abbreviation to see what it stands for ---------- */
+const VABX = {};
+function vAbbr(root, extra, key) {
+  if (!root || !VD) return;
+  const k0 = key || '_';
+  if (!VABX[k0]) {
+    const m = Object.assign({}, VD.frames.abbr || {}, extra || {}), keys = Object.keys(m).sort((x, y) => y.length - x.length);
+    if (!keys.length) return;
+    const esc_ = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    VABX[k0] = { m, re: new RegExp('(^|[^\\w&/-])(' + keys.map(esc_).join('|') + ')(s?)(?![\\w-])', 'g') };
+  }
+  const { m, re } = VABX[k0];
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement && n.parentElement.closest('abbr, button, a, summary, script, style, input, textarea, .vx-nr, .vx-ref') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const nodes = []; while (tw.nextNode()) nodes.push(tw.currentNode);
+  nodes.forEach(n => {
+    const t = n.nodeValue; re.lastIndex = 0; let mm, pos = 0, frag = null;
+    while ((mm = re.exec(t))) {
+      const st = mm.index + mm[1].length, k = mm[2]; if (!m[k]) continue;
+      frag = frag || document.createDocumentFragment();
+      frag.append(t.slice(pos, st));
+      const ab = document.createElement('abbr'); ab.dataset.a = m[k]; ab.textContent = k + mm[3]; frag.append(ab);
+      pos = st + k.length + mm[3].length; re.lastIndex = pos;
+    }
+    if (frag) { frag.append(t.slice(pos)); n.replaceWith(frag); }
+  });
+}
+
 /* ---------- score cards and normal ranges (Raed, 21 Dec 2026) ----------
    Any score, scale, classification or criteria named in a case becomes a button that opens its full table, with the sentence
    that opened it (for GCS the patient's E/V/M cells are highlighted). Lab values the examiner gives show the normal range.
@@ -1182,11 +1209,12 @@ function vAnnot(root, o) {   // o.score: score names → buttons; o.lab: lab val
     frag.append(t.slice(pos)); n.replaceWith(frag);
   });
 }
-function vAnnotAll(root, test) {   // labs where the examiner gives data; score buttons in answers (and everywhere in study mode)
+function vAnnotAll(root, test, c) {   // labs where the examiner gives data; score buttons in answers (and everywhere in study mode)
   if (!root || !vRefRx()) return;
   $$('.vx-stem, .vx-given' + (test ? '' : ', .vx-ask'), root).forEach(e => vAnnot(e, { lab: true }));
   if (test) $$('.vx-mark, .vx-given, .vx-pearls', root).forEach(e => vAnnot(e, { score: true }));
   else vAnnot(root, { score: true });
+  vAbbr(root, c && c.abbr, c && c.abbr ? c.id : '_');
 }
 function vRefCtx(btn) {   // the sentence that opened the card
   const blk = btn.closest('li, p, td, .vx-given, .vx-core, .vx-ask') || btn.parentElement; if (!blk) return '';
@@ -1209,6 +1237,7 @@ function vGcsMark(el, txt) {   // highlight the patient's E, V and M in the GCS 
 function vRefOpen(id, btn) {
   const R = vRefRx(), s = R && R.byId[id]; if (!s) return;
   const ctx = btn ? vRefCtx(btn) : '', md = modal(vRefCard(s, ctx, btn ? btn.textContent : '') + `<div class="row" style="margin-top:12px"><button class="btn pri" data-close>Got it</button><a class="btn" href="#viva/ref">All scores and normal values</a></div>`);
+  vAbbr(md.el);
   if (id === 'gcs' && btn) { const box = btn.closest('.vx-card, .vx-sq, .vx-mark, .vx-core') || btn.parentElement; vGcsMark(md.el, (box ? box.textContent : '') + ' ' + ctx); }
   $$('a', md.el).forEach(a => a.addEventListener('click', () => { $('#modal').hidden = true; }));
 }
@@ -1228,6 +1257,7 @@ async function vivaRef() {
   $('#vxRs').addEventListener('input', e => { const q = e.target.value.trim().toLowerCase();
     $$('#vxRl .vx-rd').forEach(d => { const ok = !q || d.dataset.q.includes(q); d.hidden = !ok; if (q && ok) d.open = true; });
     $$('.vx-labs tbody tr').forEach(r => { r.hidden = !!q && !r.dataset.q.includes(q); }); });
+  vAbbr(main);
 }
 
 /* ---------- A-to-Z scripts (Raed, 21 Dec: the mock examiners want every letter: what you check and what you do) ---------- */
@@ -1246,7 +1276,7 @@ function vScriptOpen(id) {
   const x = ((VD && VD.frames.scripts) || []).find(y => y.id === id); if (!x) return;
   const md = modal(vScriptHTML(x, true) + `<div class="row" style="margin-top:12px"><button class="btn pri" data-close>Got it</button><a class="btn" href="#viva/learn#az">All A to Z scripts</a></div>`);
   $$('a', md.el).forEach(a => a.addEventListener('click', () => { $('#modal').hidden = true; }));
-  vAnnot(md.el, { score: true });
+  vAnnot(md.el, { score: true }); vAbbr(md.el);
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.vx-az'); if (!b) return; e.preventDefault(); e.stopPropagation(); vScriptOpen(b.dataset.az); }, true);
 
@@ -1330,7 +1360,7 @@ ${(F.frames || []).map(f => `<div class="card vx-frame" id="fr-${f.id}"><div cla
 <div class="card"><ol class="vx-plan">${(F.study || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>
 <div class="row" style="margin:18px 0 8px"><button class="btn pri" id="vxLearned">${vRead('_method') ? 'Done: go to the cases' : 'I have learned the method: go to the cases'}</button><a class="btn" href="#viva">Viva practice</a></div>
 </div>`;
-  vAnnot(main, { score: true });
+  vAnnot(main, { score: true }); vAbbr(main);
   $('#vxLearned').onclick = () => { if (!vRead('_method')) { vMarkRead('_method'); award(5, 'Viva method learned'); } location.hash = '#viva/study'; };
   const hh = location.hash.match(/#(fr|az)$/); if (hh) { const e = $('#' + hh[1]); if (e) setTimeout(() => e.scrollIntoView(), 50); }
 }
@@ -1357,7 +1387,7 @@ ${vRead('_method') ? '' : `<p class="vx-bridge"><b>Not done yet:</b> <a href="#v
 ${secs}
 ${rest.length && !past ? `<h2 class="vx-h2">More cases (beyond the 29 topics)</h2><p class="muted small">Vascular, plastics, upper GI cancers and others: useful if you have time after the 29 topics.</p><div class="vx-list">${rest.map(row).join('')}</div>` : ''}
 </div>`;
-  $$('.vx-rq, .vx-traps, .vx-pitch', main).forEach(e => vAnnot(e, { score: true }));
+  $$('.vx-rq, .vx-traps, .vx-pitch', main).forEach(e => { vAnnot(e, { score: true }); vAbbr(e); });
 }
 
 async function vivaSheet(id) {
@@ -1386,7 +1416,7 @@ ${(c.pearls || []).length ? `<div class="card vx-pearls"><p class="eyebrow">Exam
 ${(c.refs || []).length ? `<details class="vx-refs"><summary>References</summary><ul>${c.refs.map(r => `<li>${esc(r)}</li>`).join('')}</ul></details>` : ''}
 <div class="vx-sheetbar"><button class="btn pri" id="vxRd">✓ I read it${n ? ' again' : ''}${next ? ': next case' : ''}</button><a class="btn" href="#viva/c/${c.id}">Test me on this case</a>${prev ? `<a class="btn" href="#viva/s/${prev.id}">← Previous</a>` : ''}</div>
 </div>`;
-  vAnnotAll($('.vx-sheet'), false);
+  vAnnotAll($('.vx-sheet'), false, c);
   $('#vxRd').onclick = () => { const first = !vRead(id); vMarkRead(id); if (first) award(2, 'Viva case studied'); toast(`Read ${vRead(id) === 1 ? 'once' : vRead(id) + ' times'}`); location.hash = next ? '#viva/s/' + next.id : '#viva/study'; };
 }
 
@@ -1477,7 +1507,7 @@ ${P.i ? `<div class="vx-prev">${c.steps.slice(0, P.i).map((x, k) => `<div class=
 </div>
 <div class="row vx-nav"><button class="btn ghost" id="vxEnd">${P.mock ? 'Stop the mock' : 'End case'}</button><button class="btn pri" id="vxNext" ${P.shown || P.mock ? '' : 'disabled'}>${last ? (P.mock ? 'Mark this case →' : 'Finish the case') : 'Next question →'}</button></div>
 </div>`;
-  vBind(); vAnnotAll(main, true);
+  vBind(); vAnnotAll(main, true, c);
 }
 function vControls(c) {
   const T = VP.mock ? 0 : 40;
@@ -1635,7 +1665,8 @@ async function vivaRapid() {   // test stage: quick-fire questions with the answ
     $('#vxRq').innerHTML = `<p class="eyebrow">Question ${k + 1} · topic ${q.n}${t ? '. ' + esc(t.name) : ''}</p><p class="vx-ask">${esc(q.q)}</p>
 <div id="vxRqA" hidden><div class="vx-core"><p class="eyebrow">Model answer</p><p>${esc(q.a)}</p></div><p class="small muted">${esc(q.src)}</p></div>
 <div class="row" style="margin-top:10px"><button class="btn pri" id="vxRqS">I said my answer: show it</button><button class="btn" id="vxRqN">Next question</button></div>`;
-    $('#vxRqS').onclick = () => { $('#vxRqA').hidden = false; $('#vxRqS').hidden = true; vAnnot($('#vxRqA'), { score: true }); };
+    $('#vxRqS').onclick = () => { $('#vxRqA').hidden = false; $('#vxRqS').hidden = true; vAnnot($('#vxRqA'), { score: true }); vAbbr($('#vxRqA')); };
+    vAbbr($('#vxRq .vx-ask'));
     $('#vxRqN').onclick = () => { k++; draw(); };
   };
   main.innerHTML = `<div class="col vx"><p class="crumb"><a href="#viva/test">← Test yourself</a></p>
