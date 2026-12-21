@@ -584,6 +584,7 @@ async function route(soft) {
     else if (h === 'viva/learn' || h.startsWith('viva/learn#') || h === 'viva/frames') await vivaLearn();
     else if (h === 'viva/study' || h === 'viva/study/past') await vivaStudy(h.endsWith('/past'));
     else if (h === 'viva/ref') await vivaRef();
+    else if (h === 'viva/rapid') await vivaRapid();
     else if (h === 'viva/test' || h === 'viva/test/past') { if (h.endsWith('/past')) LS.set('surm601:vf', 'past'); await vivaTest(); }
     else if (h.startsWith('viva/s/')) await vivaSheet(h.slice(7));
     else if (h === 'viva/mock') await vivaMock();
@@ -1249,6 +1250,12 @@ function vScriptOpen(id) {
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.vx-az'); if (!b) return; e.preventDefault(); e.stopPropagation(); vScriptOpen(b.dataset.az); }, true);
 
+/* ---------- one fixed order for every topic: pitch → cases → traps → quick questions (guide review, 21 Dec) ---------- */
+const vPitch = (D, n) => ((D.frames.pitches || []).find(p => p.n === n) || {}).pitch || '';
+const vRapid = (D, n) => (D.frames.rapid || []).filter(q => q.n === n);
+function vTraps(cs) { const seen = new Set(), out = []; cs.forEach(c => c.steps.forEach(s => (s.danger || []).forEach(x => { const k = x.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(/\s+/).slice(0, 5).join(' '); if (!seen.has(k)) { seen.add(k); out.push(x); } }))); return out; }
+const vPitchBox = p => p ? `<div class="vx-pitch"><p class="eyebrow">Say this first, in any case of this topic</p><p>${esc(p)}</p></div>` : '';
+
 /* ---------- learn first, then test (Raed, 21 Dec 2026: "study the cases first, then the simulator") ----------
    Stage 1 = the method (viva/learn), stage 2 = study sheets with every answer under its question (viva/study, viva/s/<id>),
    stage 3 = testing (viva/test: case by case with hidden answers, mock viva, sprint, drills). Reads are kept in S.vs. */
@@ -1293,7 +1300,7 @@ ${H ? `<div class="vx-feat2"><b>★</b><div><h3>Prof. Hesham's case</h3><p>The c
   ${nextRead ? `<a class="btn pri" href="${learned ? '#viva/s/' + nextRead.id : '#viva/learn'}">${learned ? 'Continue studying: ' + esc(nextRead.title) : 'Start: learn the method'}</a>` : ''}</div>
  <div class="card"><p class="eyebrow">Also useful while studying</p>
   <p><a href="#viva/danger">⛔ The danger list</a>: every unsafe answer that fails a case, in one page.</p>
-  ${(VD.frames.scripts || []).length ? `<p><a href="#viva/learn#az">📜 The A to Z scripts</a>: trauma primary survey, shock, the unwell patient, pre-op, history, examination, investigations, complications.</p>` : ''}
+  ${(VD.frames.scripts || []).length ? `<p><a href="#viva/learn#az">📜 The ${VD.frames.scripts.length} A to Z scripts</a>: trauma, traumatic arrest, shock, the unwell patient, head injury, burns; examinations (abdomen, groin, breast, thyroid, scrotum, rectal, lumps, vascular, injured limb); blood gases; catheter, NG tube, chest drain; pre-op, history, investigations, complications.</p>` : ''}
   <p><a href="#viva/learn#fr">The 9 frameworks</a>: the answer order for each kind of question.</p>
   <p><a href="#viva/ref">📋 Scores and normal values</a>: every score table and lab normal range used in the cases.</p>
   <p class="small muted">Your reading marks and test scores are saved to your account and move with you between devices.</p></div>
@@ -1334,7 +1341,10 @@ async function vivaStudy(past) {   // past: only the real cases from previous ex
   const secs = (D.frames.sections || []).map(([k, name]) => {
     const ts = (D.frames.topics || []).filter(t => t.sec === k).map(t => { const cs = order.filter(c => (c.topics || [])[0] === t.n); if (!cs.length) return '';
       const r = cs.filter(c => vRead(c.id)).length;
-      return `<div class="vx-topic"><h3><span class="vx-tn">${t.n}</span>${esc(t.name)} <small>${r}/${cs.length} read</small></h3><div class="vx-list">${cs.map(row).join('')}</div></div>`; }).join('');
+      const traps = vTraps(cs), rq = vRapid(D, t.n);
+      return `<div class="vx-topic"><h3><span class="vx-tn">${t.n}</span>${esc(t.name)} <small>${r}/${cs.length} read</small></h3>${vPitchBox(vPitch(D, t.n))}<div class="vx-list">${cs.map(row).join('')}</div>
+${traps.length ? `<details class="vx-traps"><summary>⛔ Traps in this topic (${traps.length})</summary><ul>${traps.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
+${rq.length ? `<details class="vx-rq"><summary>⚡ Quick questions for this topic (${rq.length})</summary>${rq.map(q => `<div class="vx-rqi"><p class="vx-rqq">${esc(q.q)}</p><p class="vx-rqa">${esc(q.a)}</p><p class="small muted">${esc(q.src)}</p></div>`).join('')}</details>` : ''}</div>`; }).join('');
     return `<h2 class="vx-h2">${k}. ${esc(name)}</h2>${ts}`; }).join('');
   const rest = D.rest || [];
   main.innerHTML = `<div class="col vx"><p class="crumb"><a href="#viva">← Viva practice</a></p>
@@ -1347,6 +1357,7 @@ ${vRead('_method') ? '' : `<p class="vx-bridge"><b>Not done yet:</b> <a href="#v
 ${secs}
 ${rest.length && !past ? `<h2 class="vx-h2">More cases (beyond the 29 topics)</h2><p class="muted small">Vascular, plastics, upper GI cancers and others: useful if you have time after the 29 topics.</p><div class="vx-list">${rest.map(row).join('')}</div>` : ''}
 </div>`;
+  $$('.vx-rq, .vx-traps, .vx-pitch', main).forEach(e => vAnnot(e, { score: true }));
 }
 
 async function vivaSheet(id) {
@@ -1358,6 +1369,7 @@ async function vivaSheet(id) {
 ${c.source ? `<p class="small muted" style="margin:-4px 0 10px">From a previous exam: ${esc(c.source.replace(/^past batch:\s*/i, ''))}</p>` : ''}
 <p class="small"><a href="#viva/ref">📋 Scores and normal values</a> · tap any underlined score to open its table</p>
 <p class="vx-howto">${n ? `You have read this case ${n === 1 ? 'once' : n + ' times'}. Read it again aloud, saying each core answer in its order.` : 'First read: understand why each answer follows from what the examiner gives you. Then read it again aloud.'}</p>
+${t ? vPitchBox(vPitch(D, t.n)) : ''}
 <div class="vx-stem"><span class="who" aria-hidden="true">Dr</span><div>${c.stem}</div></div>
 ${(c.frames || []).length ? `<p class="small muted">This case trains: ${c.frames.map(f => esc(vFname(f))).join(' · ')}</p>` : ''}
 ${c.steps.map((s, k) => { const f = VD.fr[vFrame(s)] || { name: vFrame(s), heads: [] }; return `<div class="vx-card vx-sq">
@@ -1392,6 +1404,7 @@ ${studied ? '' : `<p class="vx-bridge"><b>You have not studied any case yet.</b>
  <a class="vx-step" href="#viva/c/${nx.id}"><b>1</b><div><h3>Case by case</h3><p>Next: ${esc(nx.title)}</p></div></a>
  <a class="vx-step" href="#viva/mock"><b>2</b><div><h3>Mock viva</h3><p>4 cases in 20 minutes, like the exam</p></div></a>
  <a class="vx-step" href="#viva/sprint"><b>3</b><div><h3>Skeleton sprint</h3><p>15 seconds per question: the headings only</p></div></a>
+ ${(D.frames.rapid || []).length ? `<a class="vx-step" href="#viva/rapid"><b>4</b><div><h3>Quick-fire questions</h3><p>${D.frames.rapid.length} short questions; say the answer, then check</p></div></a>` : ''}
 </div>
 <div class="vx-tools"><a class="btn" href="#viva/danger">⛔ Danger list</a><a class="btn" href="#viva/ref">📋 Scores and normal values</a>${due.length ? `<a class="btn pri" href="#viva/c/${nx.id}">↺ ${due.length} case${due.length > 1 ? 's' : ''} due again</a>` : ''}</div>
 <div class="grid2 vx-cards">
@@ -1615,6 +1628,22 @@ function vMockEnd(stopped) {
 }
 
 /* ---------- skeleton sprint and danger list ---------- */
+async function vivaRapid() {   // test stage: quick-fire questions with the answer hidden until you have spoken
+  const D = await vivaData(), L = D.frames.rapid || [], tops = D.frames.topics || [];
+  let pool = shuffle(L.slice()), k = 0;
+  const draw = () => { const q = pool[k % pool.length], t = tops.find(x => x.n === q.n);
+    $('#vxRq').innerHTML = `<p class="eyebrow">Question ${k + 1} · topic ${q.n}${t ? '. ' + esc(t.name) : ''}</p><p class="vx-ask">${esc(q.q)}</p>
+<div id="vxRqA" hidden><div class="vx-core"><p class="eyebrow">Model answer</p><p>${esc(q.a)}</p></div><p class="small muted">${esc(q.src)}</p></div>
+<div class="row" style="margin-top:10px"><button class="btn pri" id="vxRqS">I said my answer: show it</button><button class="btn" id="vxRqN">Next question</button></div>`;
+    $('#vxRqS').onclick = () => { $('#vxRqA').hidden = false; $('#vxRqS').hidden = true; vAnnot($('#vxRqA'), { score: true }); };
+    $('#vxRqN').onclick = () => { k++; draw(); };
+  };
+  main.innerHTML = `<div class="col vx"><p class="crumb"><a href="#viva/test">← Test yourself</a></p>
+<div class="ph"><p class="eyebrow">Quick-fire questions</p><h1>Say it, then check</h1><p class="lead">Short questions an examiner adds inside a case. Answer aloud first, then open the model answer. They come in a random order.</p></div>
+<div class="card" id="vxRq"></div></div>`;
+  if (L.length) draw();
+}
+
 async function vivaSprint() {
   const D = await vivaData(), pool = [];
   D.cases.forEach(c => c.steps.forEach((s, k) => { if (s.core) pool.push({ c, s, k }); }));

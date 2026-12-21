@@ -780,3 +780,12 @@ body.bare .lt-fab, body:has(#modal:not([hidden])) .lt-fab, body:has(.rail.open) 
   body.rail-off .rail-show:hover { border-color: var(--accent); }
 }
 @media (max-width: 960px) { .rail-hide { display: none; } }
+
+/* viva: topic pitch, traps, quick questions */
+.vx-pitch { margin: 6px 0 10px; padding: 11px 14px; border-radius: 12px; background: var(--accent-soft); border-left: 4px solid var(--accent); }
+.vx-pitch .eyebrow { margin: 0 0 4px; } .vx-pitch p:last-child { margin: 0; font: 15px/1.5 var(--serif); }
+.vx-traps, .vx-rq { margin: 8px 0 4px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.vx-traps summary, .vx-rq summary { cursor: pointer; font: 650 14.5px var(--display); }
+.vx-traps ul { margin: 8px 0 0; padding-left: 20px; font: 14.5px/1.45 var(--display); } .vx-traps li { margin: 0 0 4px; }
+.vx-rqi { padding: 10px 0; border-top: 1px solid var(--line); } .vx-rqi:first-of-type { margin-top: 8px; }
+.vx-rqq { margin: 0 0 4px; font: 650 15px/1.4 var(--display); } .vx-rqa { margin: 0 0 2px; font: 15px/1.5 var(--serif); }
