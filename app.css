@@ -705,3 +705,26 @@ body.bare .lt-fab, body:has(#modal:not([hidden])) .lt-fab, body:has(.rail.open) 
 
 .vx-feat { margin-top: 12px; border-color: var(--accent); }
 .vx-feat > b { background: var(--accent); color: #fff; }
+
+/* viva: learn first, then test */
+.vx-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 6px 0 14px; }
+.vx-stage { display: flex; gap: 12px; align-items: flex-start; padding: 18px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); color: var(--fg); text-decoration: none; }
+.vx-stage:hover { border-color: var(--accent); } .vx-stage.now { border: 2px solid var(--accent); }
+.vx-stage > b { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--hero); color: var(--hero-ink); font: 700 17px var(--mono); }
+.vx-stage.done > b { background: var(--accent); color: var(--accent-ink); }
+.vx-stage h3 { margin: 0 0 4px; font: 700 17px var(--display); } .vx-stage p { margin: 0 0 8px; color: var(--muted); font: 14px/1.45 var(--display); }
+.vx-stat { display: inline-block; font: 600 12.5px var(--mono); color: var(--accent); }
+.vx-feat2 { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; margin: 0 0 14px; border: 2px solid var(--accent); border-radius: var(--r); background: var(--surface); }
+.vx-feat2 > b { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 16px var(--mono); }
+.vx-feat2 h3 { margin: 0 0 3px; font: 700 16px var(--display); } .vx-feat2 p { margin: 0 0 10px; color: var(--muted); font: 14px var(--display); } .vx-feat2 .row { align-items: center; gap: 8px; }
+.vx-h2 { font: 700 21px var(--display); margin: 28px 0 8px; }
+.vx-topic { margin: 0 0 16px; } .vx-topic h3 { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font: 700 16px var(--display); } .vx-topic h3 small { font: 500 12.5px var(--mono); color: var(--muted); margin-left: auto; }
+.vx-tn { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font: 700 12.5px var(--mono); }
+.vx-prog { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; margin: 4px 0 12px; }
+.vx-howto { margin: 4px 0 6px; padding: 10px 12px; border-radius: 10px; background: var(--sunk); font: 14.5px/1.45 var(--display); }
+.vx-sq .vx-heads { margin: 0 0 10px; }
+.vx-marks { margin: 4px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--good-soft, var(--accent-soft)); font: 14.5px/1.45 var(--display); } .vx-marks .eyebrow { margin: 0 0 4px; } .vx-marks ul { margin: 0; padding-left: 20px; }
+.vx-danger ul { margin: 4px 0 0; padding-left: 20px; } .vx-danger > b { color: var(--bad); }
+.vx-refs { margin: 12px 0; font: 13.5px/1.45 var(--display); color: var(--muted); } .vx-refs summary { cursor: pointer; }
+.vx-sheetbar { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; margin: 16px 0 70px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
+@media (max-width: 960px) { .vx-stages { grid-template-columns: 1fr; } }
