@@ -418,6 +418,11 @@ function paintChrome() {
 function openRail() { $('#rail').classList.add('open'); $('#scrim').hidden = false; $('#menuBtn').setAttribute('aria-expanded', 'true'); }
 function closeRail() { $('#rail').classList.remove('open'); $('#scrim').hidden = true; $('#menuBtn').setAttribute('aria-expanded', 'false'); }
 $('#menuBtn').addEventListener('click', openRail);
+// desktop: hide or show the side menu for a wider page (student ticket 6, 21 Dec); remembered on this device
+function railOff(on) { document.body.classList.toggle('rail-off', on); try { on ? localStorage.setItem('surm601:railoff', '1') : localStorage.removeItem('surm601:railoff'); } catch (e) { /* storage blocked */ } }
+try { if (localStorage.getItem('surm601:railoff')) document.body.classList.add('rail-off'); } catch (e) { /* storage blocked */ }
+$('#railHide').addEventListener('click', () => railOff(true));
+$('#railShow').addEventListener('click', () => railOff(false));
 $('#scrim').addEventListener('click', closeRail);
 $('#search').addEventListener('input', paintChrome);
 $('#toc').addEventListener('click', e => {

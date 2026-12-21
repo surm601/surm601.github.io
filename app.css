@@ -768,3 +768,15 @@ body.bare .lt-fab, body:has(#modal:not([hidden])) .lt-fab, body:has(.rail.open) 
   .vx-aztbl td[data-l]:empty { display: none; }
 }
 .vx-past { border-color: var(--plum, #6b3fa0); } .vx-past > b { background: var(--plum, #6b3fa0); color: #fff; font-size: 17px; }
+
+/* desktop: collapsible side menu */
+.rail-hide { justify-self: start; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 99px; padding: 5px 12px; font: 600 12.5px var(--display); cursor: pointer; }
+.rail-hide:hover { color: var(--fg); border-color: var(--accent); }
+.rail-show { display: none; }
+@media (min-width: 961px) {
+  body.rail-off .shell { grid-template-columns: minmax(0, 1fr); }
+  body.rail-off .rail { display: none; }
+  body.rail-off .rail-show { display: inline-flex; position: fixed; top: 14px; left: 14px; z-index: 40; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 99px; padding: 8px 14px; font: 650 13.5px var(--display); box-shadow: var(--shadow); cursor: pointer; }
+  body.rail-off .rail-show:hover { border-color: var(--accent); }
+}
+@media (max-width: 960px) { .rail-hide { display: none; } }
