@@ -1150,6 +1150,7 @@ function vNext(D, not) {   // due first (weakest first), then never practised (t
 
 /* ---------- abbreviations in the viva (ticket 9, 21 Dec): tap an abbreviation to see what it stands for ---------- */
 const VABX = {};
+const VABR = {};
 function vAbbr(root, extra, key) {
   if (!root || !VD) return;
   const k0 = key || '_';
@@ -1160,12 +1161,15 @@ function vAbbr(root, extra, key) {
     VABX[k0] = { m, re: new RegExp('(^|[^\\w&/-])(' + keys.map(esc_).join('|') + ')(s?)(?![\\w-])', 'g') };
   }
   const { m, re } = VABX[k0];
-  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement && n.parentElement.closest('abbr, button, a, summary, script, style, input, textarea, .vx-nr, .vx-ref') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const R = VD.frames.abbr_rules || {};   // context rules (ticket committee, 22 Dec): e.g. IV after "grade" is a Roman numeral, K after "vitamin"
+  const skip = (k, t, st, end, n) => (VABR[k] = VABR[k] || (R[k] || []).map(r => ({ b: r.b ? new RegExp(r.b) : null, a: r.a ? new RegExp(r.a) : null, cell: !!r.cell })))
+    .some(r => (r.b || r.a || r.cell) && (!r.b || r.b.test(t.slice(Math.max(0, st - 40), st))) && (!r.a || r.a.test(t.slice(end, end + 30))) && (!r.cell || (!!n.parentElement.closest('td, th') && !t.slice(0, st).trim())));
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement && n.parentElement.closest('abbr, button, a, summary, script, style, input, textarea, .vx-nr, .vx-ref, .vx-refs, .vx-src') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   const nodes = []; while (tw.nextNode()) nodes.push(tw.currentNode);
   nodes.forEach(n => {
     const t = n.nodeValue; re.lastIndex = 0; let mm, pos = 0, frag = null;
     while ((mm = re.exec(t))) {
-      const st = mm.index + mm[1].length, k = mm[2]; if (!m[k]) continue;
+      const st = mm.index + mm[1].length, k = mm[2]; if (!m[k] || skip(k, t, st, st + k.length + mm[3].length, n)) continue;
       frag = frag || document.createDocumentFragment();
       frag.append(t.slice(pos, st));
       const ab = document.createElement('abbr'); ab.dataset.a = m[k]; ab.textContent = k + mm[3]; frag.append(ab);
@@ -1214,6 +1218,7 @@ function vAnnotAll(root, test, c) {   // labs where the examiner gives data; sco
   $$('.vx-stem, .vx-given' + (test ? '' : ', .vx-ask'), root).forEach(e => vAnnot(e, { lab: true }));
   if (test) $$('.vx-mark, .vx-given, .vx-pearls', root).forEach(e => vAnnot(e, { score: true }));
   else vAnnot(root, { score: true });
+  if (c && root.dataset) root.dataset.vcase = c.id;
   vAbbr(root, c && c.abbr, c && c.abbr ? c.id : '_');
 }
 function vRefCtx(btn) {   // the sentence that opened the card
@@ -1227,7 +1232,7 @@ function vRefCard(s, ctx, block) {
 ${ctx ? `<p class="vx-rwhy"><b>Why this opened:</b> ${block ? esc(ctx).replace(esc(block), `<mark>${esc(block)}</mark>`) : esc(ctx)}</p>` : ''}
 <div class="vx-tbl">${s.table}</div>
 ${(s.use || []).length ? `<p class="eyebrow" style="margin:12px 0 4px">How to use it</p><ul class="vx-ruse">${s.use.map(u => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}
-<p class="small muted">Source: ${esc(s.src)}</p></div>`;
+<p class="small muted vx-src">Source: ${esc(s.src)}</p></div>`;
 }
 function vGcsMark(el, txt) {   // highlight the patient's E, V and M in the GCS table
   const tb = $('table', el); if (!tb) return;
@@ -1237,7 +1242,9 @@ function vGcsMark(el, txt) {   // highlight the patient's E, V and M in the GCS 
 function vRefOpen(id, btn) {
   const R = vRefRx(), s = R && R.byId[id]; if (!s) return;
   const ctx = btn ? vRefCtx(btn) : '', md = modal(vRefCard(s, ctx, btn ? btn.textContent : '') + `<div class="row" style="margin-top:12px"><button class="btn pri" data-close>Got it</button><a class="btn" href="#viva/ref">All scores and normal values</a></div>`);
-  vAbbr(md.el);
+  const cid = btn && btn.closest('[data-vcase]') ? btn.closest('[data-vcase]').dataset.vcase : '', cs = cid && VD ? (VD.cases || []).find(x => x.id === cid) : null;
+  const ex = Object.assign({}, cs && cs.abbr || {}, s.abbr || {});
+  vAbbr(md.el, ex, Object.keys(ex).length ? 'ref:' + id + ':' + cid : '_');
   if (id === 'gcs' && btn) { const box = btn.closest('.vx-card, .vx-sq, .vx-mark, .vx-core') || btn.parentElement; vGcsMark(md.el, (box ? box.textContent : '') + ' ' + ctx); }
   $$('a', md.el).forEach(a => a.addEventListener('click', () => { $('#modal').hidden = true; }));
 }
@@ -1249,7 +1256,7 @@ async function vivaRef() {
 <div class="ph"><p class="eyebrow">Reference</p><h1>Scores and normal values</h1><p class="lead">Every score, classification and set of criteria used in the viva cases, with its table, and the normal ranges of the lab values the examiner gives you. In a case, tap any underlined score to open its table.</p></div>
 <input class="vx-rsearch" id="vxRs" type="search" placeholder="Find a score or a test (e.g. GCS, Alvarado, potassium)…" autocomplete="off">
 <h2 class="vx-h2">Scores, classifications and criteria <small class="muted">${sc.length}</small></h2>
-<div id="vxRl">${sc.map(s => `<details class="card vx-rd" data-q="${esc((s.name + ' ' + s.id).toLowerCase())}"><summary>${esc(s.name)}</summary>${vRefCard(s, '', '')}</details>`).join('')}</div>
+<div id="vxRl">${sc.map(s => `<details class="card vx-rd" data-id="${esc(s.id)}" data-q="${esc((s.name + ' ' + s.id).toLowerCase())}"><summary>${esc(s.name)}</summary>${vRefCard(s, '', '')}</details>`).join('')}</div>
 <h2 class="vx-h2" id="labs">Normal ranges (adults) <small class="muted">${labs.length}</small></h2>
 <p class="small muted">Typical adult reference ranges; each lab's own range can differ slightly.</p>
 <div class="vx-tbl"><table class="vx-labs"><thead><tr><th>Test</th><th>Normal range</th><th>Other units</th></tr></thead><tbody>${labs.map(l => { const other = Object.entries(l.ranges || {}).map(([, r]) => r).filter(r => r !== l.default); return `<tr data-q="${esc((l.name + ' ' + l.id).toLowerCase())}"><td>${esc(l.name)}</td><td>${esc(l.default)}</td><td>${esc([...new Set(other)].join(' · '))}</td></tr>`; }).join('')}</tbody></table></div>
@@ -1257,6 +1264,7 @@ async function vivaRef() {
   $('#vxRs').addEventListener('input', e => { const q = e.target.value.trim().toLowerCase();
     $$('#vxRl .vx-rd').forEach(d => { const ok = !q || d.dataset.q.includes(q); d.hidden = !ok; if (q && ok) d.open = true; });
     $$('.vx-labs tbody tr').forEach(r => { r.hidden = !!q && !r.dataset.q.includes(q); }); });
+  sc.forEach(s => { if (s.abbr) $$('.vx-rd', main).filter(d => d.dataset.id === s.id).forEach(d => vAbbr(d, s.abbr, 'ref:' + s.id)); });
   vAbbr(main);
 }
 
@@ -1270,7 +1278,7 @@ function vScriptHTML(x, open) {
   return `<div class="vx-sc2"><p class="eyebrow">A to Z script</p><h2>${esc(x.name)}</h2><p class="vx-rwhat">${esc(x.when)}</p>
 ${x.open ? `<p class="vx-azopen"><b>Start with:</b> ${esc(x.open)}</p>` : ''}<div class="vx-tbl vx-aztbl">${x.table}</div>
 ${x.say ? `<details class="vx-more"${open ? ' open' : ''}><summary>Say it like this</summary><div class="vx-say">${esc(x.say)}</div></details>` : ''}
-<p class="small muted">Source: ${esc(x.src)}</p></div>`;
+<p class="small muted vx-src">Source: ${esc(x.src)}</p></div>`;
 }
 function vScriptOpen(id) {
   const x = ((VD && VD.frames.scripts) || []).find(y => y.id === id); if (!x) return;
