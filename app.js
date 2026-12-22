@@ -591,13 +591,15 @@ async function route(soft) {
     else if (h === 'viva/sprint') await vivaSprint();
     else if (h === 'viva/danger') await vivaDanger();
     else if (h.startsWith('viva/c/')) await vivaCase(h.slice(7));
+    else if (h === 'atelier') await atelierHome();
+    else if (h.startsWith('atelier/')) await atelierPiece(h.slice(8));
     else if (h === 'mistakes') await mistakesView();
     else if (h === 'me') meView();
     else homeView();
   } catch (err) { console.error(err); main.innerHTML = `<div class="col"><div class="ph"><h1>Couldn’t open this page</h1><p class="lead">Check your connection and reload.</p></div></div>`; }
   paintChrome();
   const t = isT ? tmeta(h.slice(2).split('/')[0]) : null;
-  $('#tbTitle').textContent = t ? t.title : ({ round: 'Ward round', exam: 'Exam simulator', cards: 'Rapid recall', mistakes: 'My mistakes', me: 'My progress' }[h] || (h.startsWith('viva') ? 'Viva practice' : '') || 'SURM 601');
+  $('#tbTitle').textContent = t ? t.title : ({ round: 'Ward round', exam: 'Exam simulator', cards: 'Rapid recall', mistakes: 'My mistakes', me: 'My progress', atelier: 'Your atelier' }[h] || (h.startsWith('atelier') ? 'Your atelier' : '') || (h.startsWith('viva') ? 'Viva practice' : '') || 'SURM 601');
   if (!isT || !h.includes('/')) window.scrollTo(0, keepScroll);
 }
 window.addEventListener('hashchange', () => route());
@@ -654,6 +656,8 @@ function homeView() {
  </div>
 </section>
 ${CFG.backend && !CODE ? `<div class="card" style="margin-top:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div style="flex:1"><b class="ui">Turn on sync</b><p class="small muted" style="margin:2px 0 0">Get a personal link so your progress follows you to every device.</p></div><button class="btn pri" id="goSync">Get my link</button></div>` : ''}
+${(() => { const a = M.modules.map(m => scMod(m.id)), np = a.reduce((s, x) => s + x.parts.length, 0), nc = a.reduce((s, x) => s + x.parts.filter(p => p.p > 0).length, 0), ng = a.reduce((s, x) => s + x.nDone, 0);
+  return `<a class="card sc-home" href="#atelier"><span class="sc-home-i" aria-hidden="true">🏛</span><span><b class="ui">Your atelier</b><small>${nc ? `${nc} of ${np} marble parts carved · ${ng} gold seam${ng === 1 ? '' : 's'}` : 'Every lecture you read carves a marble piece'}</small></span><span class="go">Open →</span></a>`; })()}
 <div class="grid2">
  <section class="card"><div class="plan-top"><div><h2>Today’s plan</h2><p class="sub" style="margin:0">${st.remaining > 0 ? `To finish both readings by the final: about <b>${Math.max(1, Math.round(st.perDay / (st.units / 2 / st.total)))} lecture readings</b> a day (≈${st.perDay} sections). Today: ${st.todaySec} sections.` : 'Both readings done. Now drill the questions.'}</p></div>${ring(st.todaySec / Math.max(1, st.perDay), 74, 8, `${st.todaySec}/${st.perDay}`)}</div>
   ${nx.length ? `<ul class="nextlist">${nx.map(x => `<li><a href="#t-${x.t.id}/s${x.i}"><span class="pass">${x.pass === 1 ? '1st' : '2nd'}</span><span>${esc(x.t.secs[x.i])}<small>${esc(x.t.title)}</small></span><span class="go">→</span></a></li>`).join('')}</ul>` : ''}
@@ -701,7 +705,7 @@ function markSection(id, i, pass) {
   const after = topicPass(id), t = tmeta(id);
   const finished = (pass === 1 && before.c1 < after.n && after.c1 >= after.n) || (pass === 2 && before.c2 < after.n && after.c2 >= after.n);
   if (finished) { tp['r' + pass] = Date.now(); setTimeout(() => { award(50, pass === 1 ? 'Lecture read' : 'Lecture read twice'); confetti(150);
-    const nx = nextInModule(id, pass) || nextUp(1)[0]; modal(`<div class="big">${pass === 1 ? '🧤' : '🏅'}</div><p class="eyebrow">${pass === 1 ? 'First reading complete' : 'Second reading complete'}</p><h2>${esc(t.title)}</h2><p>${pass === 1 ? 'Every section read once. The second reading is now open for this lecture.' : 'Read twice. Now test it in the exam simulator and on the ward round.'}</p><div class="row" style="justify-content:center">${nx ? `<a class="btn pri" href="#t-${nx.t.id}/s${nx.i}" data-close>Next: ${esc(nx.t.title)}</a>` : ''}<a class="btn" href="#round" data-close>Ward round</a></div>`); }, 500); }
+    const nx = nextInModule(id, pass) || nextUp(1)[0]; modal(`<div class="big">${pass === 1 ? '🧤' : '🏅'}</div><p class="eyebrow">${pass === 1 ? 'First reading complete' : 'Second reading complete'}</p><h2>${esc(t.title)}</h2><p>${pass === 1 ? 'Every section read once. The second reading is now open for this lecture.' : 'Read twice. Now test it in the exam simulator and on the ward round.'}</p><p class="small">🏛 ${pass === 1 ? 'Its part of your marble piece is finished and its gold seam is filled.' : 'Its marble part is now polished.'} <a href="#atelier/${t.module}" data-close>See it in your atelier</a></p><div class="row" style="justify-content:center">${nx ? `<a class="btn pri" href="#t-${nx.t.id}/s${nx.i}" data-close>Next: ${esc(nx.t.title)}</a>` : ''}<a class="btn" href="#round" data-close>Ward round</a></div>`); }, 500); }
   $$('.markrow').forEach(r => { r.innerHTML = markHTML(id, +r.dataset.i); });
   const pb = $('#passbox'); if (pb) pb.innerHTML = passBoxes(id);
   $$('.otp a[data-jump]').forEach((a, k) => { const tk = $('.tick', a); if (tk) tk.className = tickCls(id, k); });
@@ -1022,12 +1026,13 @@ ${ctx.lec ? `<p class="tkt-where">📍 ${esc(ctx.lec)}${ctx.sec ? ' · ' + esc(c
 })();
 function adminTickets(T, k) {
   if (!T || !T.length) return '<h2 style="margin-top:28px">Reports</h2><p class="muted">No reports yet.</p>';
-  const open = T.filter(t => t.status !== 'Done').length, ic = Object.fromEntries(TKT_TYPES.map(([a, b, l]) => [a, b + ' ' + l]));
-  return `<h2 style="margin-top:28px">Reports <span class="chip">${open} open</span></h2><div class="tkt-list">${T.slice().reverse().map(t => `<div class="card tkt-item${t.status === 'Done' ? ' done' : ''}" data-id="${t.id}">
-<div class="tkt-h"><b>#${t.id}</b><span>${esc(ic[t.type] || t.type || '')}</span><span>${esc(t.name || '')}</span><span class="muted">${t.time ? new Date(t.time).toLocaleString() : ''}</span></div>
+  const shut = s => s === 'Done' || s === 'Declined' || s === 'Deferred';   // Declined / Deferred: closed by the ticket committee (22 Dec)
+  const open = T.filter(t => !shut(t.status)).length, ic = Object.fromEntries(TKT_TYPES.map(([a, b, l]) => [a, b + ' ' + l]));
+  return `<h2 style="margin-top:28px">Reports <span class="chip">${open} open</span></h2><div class="tkt-list">${T.slice().reverse().map(t => `<div class="card tkt-item${shut(t.status) ? ' done' : ''}" data-id="${t.id}">
+<div class="tkt-h"><b>#${t.id}</b>${t.status === 'Declined' || t.status === 'Deferred' ? `<span class="chip">${t.status}</span>` : ''}<span>${esc(ic[t.type] || t.type || '')}</span><span>${esc(t.name || '')}</span><span class="muted">${t.time ? new Date(t.time).toLocaleString() : ''}</span></div>
 ${t.lec ? `<p class="tkt-where">📍 ${t.url && t.url.includes('#') ? `<a href="${esc('#' + t.url.split('#')[1])}">${esc(t.lec)}</a>` : esc(t.lec)}${t.sec ? ' · ' + esc(t.sec) : ''}</p>` : ''}
 <p class="tkt-msg" dir="auto">${esc(t.msg || '')}</p><div class="tkt-img"></div>
-<div class="tkt-btns">${t.img ? '<button type="button" class="btn sm" data-timg>📷 Show screenshot</button>' : ''}<button type="button" class="btn sm" data-tset="${t.status === 'Done' ? 'Open' : 'Done'}">${t.status === 'Done' ? 'Reopen' : '✓ Mark done'}</button></div></div>`).join('')}</div>`;
+<div class="tkt-btns">${t.img ? '<button type="button" class="btn sm" data-timg>📷 Show screenshot</button>' : ''}<button type="button" class="btn sm" data-tset="${shut(t.status) ? 'Open' : 'Done'}">${shut(t.status) ? 'Reopen' : '✓ Mark done'}</button></div></div>`).join('')}</div>`;
 }
 function bindTickets(k) {
   $$('.tkt-item [data-timg]').forEach(b => b.addEventListener('click', async () => {
@@ -1041,6 +1046,153 @@ function bindTickets(k) {
     finally { b.disabled = false; }
   }));
 }
+/* ================= your atelier (Raed, 22 Dec 2026: «موضوع المجسم حق المذاكرة»; chosen by the committee: Gold Seams) =================
+   Every module is a white-marble piece and every lecture carves its own part of it. Reading carves: each section ticked
+   carves its share, and the lecture timer chips away between ticks (at most 90% of one section's share without its tick,
+   so an open tab alone carves very little). Finishing the first reading fills that part's gold seam, a key landmark of the
+   lecture (kintsugi); the second reading polishes it. Private, no penalties, nothing decays. Earlier reading counts.
+   Shapes: content/sculpt/<module>.glsl (raymarched SDF marble), engine content/sculpt/engine.frag → data/sculpt.json. */
+let SCD = null;
+async function scData() { if (!SCD) SCD = await getJSON('data/sculpt.json'); return SCD; }
+function scLec(id) {
+  const t = tmeta(id); if (!t || !t.ready) return { p: 0, done: false, pol: 0, sec: 0, c1: 0, n: 0, live: false };
+  const { n, c1, c2 } = topicPass(id), tp = S.topics[id] || {};
+  const full = String(tp.sv || t.sv || '')[0] === 'f';
+  const T = Math.min(150, Math.max(15, ((full ? t.fwords : t.words) || t.words || 2000) / 120)) * 60;   // seconds for a careful first reading
+  const sec = sumDev(S.tm[id]);
+  const chip = c1 < n ? Math.min(0.9, Math.max(0, (sec - c1 / n * T) / (T / n))) : 0;
+  return { p: Math.min(1, (c1 + chip) / n), done: c1 >= n, pol: c2 / n, sec, c1, n, live: !t.nif };
+}
+function scMod(mid) {
+  const parts = M.topics.filter(t => t.module === mid).map(t => Object.assign({ id: t.id, t }, scLec(t.id)));
+  let live = parts.filter(x => x.live && x.t.ready); if (!live.length) live = parts.filter(x => x.t.ready);   // a module that is all 'not in final' still counts its own lectures
+  return { parts, P: live.length ? live.reduce((a, x) => a + x.p, 0) / live.length : 0,
+    done: live.length > 0 && live.every(x => x.done), nDone: parts.filter(x => x.done).length, sec: parts.reduce((a, x) => a + x.sec, 0) };
+}
+const scState = ms => ({ parts: ms.parts.map(x => x.p), gold: ms.parts.map(x => x.done ? 1 : 0) });
+const scSig = (mid, st) => mid + ':' + st.parts.map(v => Math.round(v * 40)).join('') + ':' + st.gold.join('');
+const scHours = s => { const m = Math.round(s / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60 ? (m % 60) + ' min' : ''); };
+
+/* ---- the marble engine: one WebGL canvas, one shader per piece, drawn only when something changes ---- */
+const SC = { gl: null, cv: null, buf: null, progs: {}, fail: false, thumbs: {}, hq: true };
+function scGL() {
+  if (SC.gl && !SC.gl.isContextLost()) return SC.gl;
+  if (SC.fail) return null;
+  const cv = SC.cv || document.createElement('canvas'); cv.className = 'sc-cv';
+  const gl = cv.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, preserveDrawingBuffer: true });
+  if (!gl) { SC.fail = true; return null; }
+  if (!SC.cv) cv.addEventListener('webglcontextlost', e => { e.preventDefault(); SC.progs = {}; SC.gl = null; });
+  SC.cv = cv; SC.gl = gl; SC.progs = {};
+  const hp = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT); SC.hp = !!(hp && hp.precision > 0);
+  SC.buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, SC.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  return gl;
+}
+function scProg(mid, hq) {
+  const key = mid + (hq ? ':h' : ':l'); if (SC.progs[key]) return SC.progs[key];
+  const gl = SC.gl, pc = SCD && SCD.pieces[mid]; if (!gl || !pc) return null;
+  const src = SCD.frag.replace('precision highp float;', (SC.hp ? 'precision highp float;' : 'precision mediump float;') + '\n#define HQ ' + (hq ? 1 : 0) + '\n').replace('//@PIECE@', pc.glsl);
+  const sh = (type, s) => { const o = gl.createShader(type); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }'));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, src)); gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+  const u = {}; ['uRes', 'uRot', 'uZoom', 'uC1', 'uC2', 'uC3', 'uPart', 'uGold'].forEach(n => { u[n] = gl.getUniformLocation(pr, n); });
+  return (SC.progs[key] = { pr, u });
+}
+const scSS = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function scDraw(mid, st, px, angle, hq, zoom) {   // draws the piece into SC.cv (px × px); returns the frame time in ms, or -1
+  const gl = scGL(); if (!gl) return -1;
+  const P = scProg(mid, hq); if (!P) return -1;
+  const t0 = performance.now();
+  if (SC.cv.width !== px) { SC.cv.width = px; SC.cv.height = px; }
+  gl.viewport(0, 0, px, px); gl.useProgram(P.pr);
+  const pm = Math.max(0, ...st.parts), f9 = a => { const r = new Float32Array(9); a.forEach((v, k) => { if (k < 9) r[k] = v; }); return r; };
+  gl.uniform2f(P.u.uRes, px, px); gl.uniform2f(P.u.uRot, Math.cos(angle), Math.sin(angle)); gl.uniform1f(P.u.uZoom, zoom || 1);
+  gl.uniform4f(P.u.uC1, 0, 0, 0, 0); gl.uniform2f(P.u.uC3, 0, 0);
+  gl.uniform4f(P.u.uC2, 0.96 - 1.96 * Math.min(1, Math.max(0, (pm - 0.02) / 0.6)), 0, scSS(0.02, 0.15, pm) * (1 - scSS(0.88, 0.98, pm)), 0.2 * scSS(0, 0.22, pm));
+  gl.uniform1fv(P.u.uPart, f9(st.parts)); gl.uniform1fv(P.u.uGold, f9(st.gold));
+  gl.bindBuffer(gl.ARRAY_BUFFER, SC.buf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const px1 = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px1);   // waits for the GPU: the real cost
+  return performance.now() - t0;
+}
+const scDpr = () => Math.min(window.devicePixelRatio || 1, 2);
+async function scThumbs(jobs) {   // gallery pictures, one piece per frame so the page stays responsive
+  for (const j of jobs) {
+    const key = scSig(j.mid, j.st);
+    if (!SC.lsT) { try { SC.lsT = JSON.parse(localStorage.getItem('surm601:scth') || '{}'); } catch (e) { SC.lsT = {}; } }
+    if (!SC.thumbs[key] && SC.lsT[j.mid] && SC.lsT[j.mid][0] === key + ':' + V) SC.thumbs[key] = SC.lsT[j.mid][1];   // drawn on an earlier visit
+    if (SC.thumbs[key]) { j.img.src = SC.thumbs[key]; j.img.closest('.sc-card').classList.add('ready'); continue; }
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+    if (!j.img.isConnected) return;
+    try { if (scDraw(j.mid, j.st, Math.round(190 * scDpr()), j.ang || 0, false, 1.3) < 0) return; SC.thumbs[key] = SC.cv.toDataURL('image/jpeg', 0.82); j.img.src = SC.thumbs[key]; j.img.closest('.sc-card').classList.add('ready');
+      SC.lsT[j.mid] = [key + ':' + V, SC.thumbs[key]]; try { localStorage.setItem('surm601:scth', JSON.stringify(SC.lsT)); } catch (e) { /* storage full: draw again next time */ } }
+    catch (e) { console.warn('sculpt', j.mid, e); }
+  }
+}
+
+async function atelierHome() {
+  main.innerHTML = '<div class="col"><div class="loading"><div class="pulse"></div><p>Opening your atelier…</p></div></div>';
+  const D = await scData(), mods = M.modules.filter(m => D.pieces[m.id]);
+  const all = mods.map(m => ({ m, ms: scMod(m.id), pc: D.pieces[m.id] }));
+  const nParts = all.reduce((a, x) => a + x.ms.parts.length, 0), nGold = all.reduce((a, x) => a + x.ms.nDone, 0);
+  const nDone = all.filter(x => x.ms.done).length, sec = all.reduce((a, x) => a + x.ms.sec, 0);
+  const first = !S.ev['atelier:first'], carved = all.reduce((a, x) => a + x.ms.parts.filter(p => p.p > 0).length, 0);
+  main.innerHTML = `<div class="col sc">
+<div class="ph"><p class="eyebrow">Your atelier</p><h1>${mods.length} blocks of marble</h1>
+<p class="lead">Each module is a marble piece and each lecture carves its part. Reading the lecture carves it; finishing its first reading fills the part's <b class="sc-g">gold seam</b>, a landmark worth remembering; the second reading polishes it. Nothing here is ever lost or taken away.</p></div>
+${first && carved ? `<div class="card sc-first"><b>Your earlier reading has already been carving.</b> ${carved} part${carved === 1 ? '' : 's'} carved and ${nGold} gold seam${nGold === 1 ? '' : 's'} filled before the atelier opened.</div>` : ''}
+${nDone === mods.length ? `<div class="card sc-atlas"><b>The Gilded Atlas.</b> Every piece is finished and every seam is gold: ${nGold} landmarks, carved in ${scHours(sec)}.</div>` : ''}
+<div class="sc-sum"><div><b>${nDone}</b><small>of ${mods.length} pieces finished</small></div><div><b>${nGold}</b><small>of ${nParts} gold seams</small></div><div><b>${sec ? scHours(sec) : '0 min'}</b><small>of carving time</small></div></div>
+<div class="sc-grid">${all.map(({ m, ms, pc }) => `<a class="sc-card${ms.done ? ' done' : ''}" href="#atelier/${m.id}"><div class="sc-ph"><img alt="${esc(pc.title_en)}, ${Math.round(ms.P * 100)}% carved"><span class="sc-wait">Carving…</span></div>
+<b>${esc(pc.title_en)}</b><small>${esc(m.title)}</small><span class="sc-meta">${ms.nDone}/${ms.parts.length} seams${ms.done ? ' · finished' : ''}</span>${bar(ms.P)}</a>`).join('')}</div>
+<p class="small muted" style="margin-top:18px">Private: no one else sees your atelier. Time counts only while a lecture is open and you are active; ticking a section as read carves the most.</p></div>`;
+  if (first) { S.ev['atelier:first'] = Date.now(); save(); }
+  if (!scGL()) { $$('.sc-wait').forEach(e => { e.textContent = 'Your browser cannot draw 3D here'; }); return; }
+  const imgs = $$('.sc-card img');
+  scThumbs(all.map((x, k) => ({ mid: x.m.id, st: scState(x.ms), img: imgs[k], ang: x.pc.angle || 0 })));   // each piece opens at the view its author designed (front = 0)
+}
+
+async function atelierPiece(mid) {
+  main.innerHTML = '<div class="col"><div class="loading"><div class="pulse"></div><p>Opening the piece…</p></div></div>';
+  const D = await scData(), pc = D.pieces[mid], m = M.modules.find(x => x.id === mid);
+  if (!pc || !m) { location.replace('#atelier'); return; }
+  const ms = scMod(mid), st = scState(ms), k = M.modules.filter(x => D.pieces[x.id]).findIndex(x => x.id === mid) + 1, tot = Object.keys(D.pieces).length;
+  const row = (x, i) => { const pp = pc.parts[i] || {}, cls = x.done ? 'done' : x.p > 0 ? 'carving' : 'rough';
+    return `<li class="${cls}"><div class="sc-ph2"><b>${esc(pp.part_en || x.t.title)}</b>${pp.part_ar ? `<span class="sc-ar" dir="rtl" lang="ar">${esc(pp.part_ar)}</span>` : ''}</div>
+<a class="small" href="#t-${x.id}">${esc(x.t.title)}</a>${x.t.nif ? ' <small class="nif">not in final</small>' : ''}
+<div class="sc-pbar">${bar(x.p)}<span>${x.done ? (x.pol >= 1 ? 'Polished' : 'Finished') : x.t.ready ? `${x.c1} of ${x.n} sections read` : 'Coming soon'}</span></div>
+${pp.seam_en ? `<p class="sc-seam"><span class="sc-dot" aria-hidden="true"></span><span><b>${esc(pp.seam_en)}</b>${pp.seam_ar ? ` <span class="sc-ar" dir="rtl" lang="ar">${esc(pp.seam_ar)}</span>` : ''}${pp.seam_line ? `<br>${esc(pp.seam_line)}` : ''}</span></p>` : ''}</li>`; };
+  main.innerHTML = `<div class="col sc">
+<p class="crumb"><a href="#atelier">← Your atelier</a></p>
+<div class="sc-view"><div class="sc-stage" id="scStage"><span class="sc-wait">Carving…</span><div class="sc-turn"><button type="button" class="btn sm" data-scr="-1" aria-label="Turn left">↺</button><button type="button" class="btn sm" data-scr="1" aria-label="Turn right">↻</button></div></div>
+<div class="sc-label"><p class="eyebrow">Piece ${k} of ${tot}</p><h1>${esc(pc.title_en)}</h1>${pc.title_ar ? `<p class="sc-ar sc-arh" dir="rtl" lang="ar">${esc(pc.title_ar)}</p>` : ''}
+<p class="sc-lab">White marble, gold seams<br>${esc(m.title)}<br>${ms.sec ? 'Carved in ' + scHours(ms.sec) : 'Not yet started'} · Private collection</p>
+<p class="sc-st"><b>${ms.nDone}</b> of ${ms.parts.length} seams in gold · ${Math.round(ms.P * 100)}% carved</p></div></div>
+<h2 class="vx-h2">Its parts: one per lecture</h2>
+<ol class="sc-parts">${ms.parts.map(row).join('')}</ol>
+<p class="small muted">Drag the piece to turn it. Each tick of “Mark section read” carves that lecture's part; the lecture timer chips away in between. The gold seam fills when the whole lecture has been read once, and the second reading polishes the stone.</p></div>`;
+  const stage = $('#scStage');
+  if (!scGL()) { $('.sc-wait', stage).textContent = 'Your browser cannot draw 3D here, but your progress is listed below.'; return; }
+  stage.prepend(SC.cv); SC.cv.style.width = SC.cv.style.height = '100%';
+  const a0 = pc.angle || 0, lim = a => Math.max(a0 - 1.13, Math.min(a0 + 1.13, a));   // turn up to about 65° each way: the pieces are carved to be seen from the front
+  let ang = a0, raf = 0, idle = 0, autoQ = false;
+  const css = () => Math.round(stage.clientWidth || 320);
+  const paint = scale => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+    try { const ms2 = scDraw(mid, st, Math.max(120, Math.round(css() * scDpr() * scale)), ang, SC.hq, 1.12);
+      stage.classList.add('ready');
+      if (!autoQ && scale === 1) { autoQ = true; if (ms2 > 450 && SC.hq) { SC.hq = false; paint(1); } }
+    } catch (e) { console.warn('sculpt', e); $('.sc-wait', stage).textContent = 'This piece could not be drawn on this device.'; } }); };
+  const later = () => { clearTimeout(idle); idle = setTimeout(() => paint(1), 180); };
+  paint(1);
+  let drag = null;
+  stage.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; drag = { x: e.clientX, a: ang }; stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointermove', e => { if (!drag) return; ang = lim(drag.a + (e.clientX - drag.x) * 0.012); paint(0.45); later(); });
+  const up = () => { if (drag) { drag = null; paint(1); } };
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  $$('[data-scr]', stage).forEach(b => b.addEventListener('click', () => { ang = lim(ang + 0.5 * +b.dataset.scr); paint(1); }));
+}
+
 /* ================= lecture timer (Raed, 19 Dec 2026) =================
    How long you have spent on each lecture, shown on the right. It counts only while the lecture is open, the tab is in front,
    and you have scrolled, touched, typed or moved the mouse in the last 5 minutes. Time after 1 minute without activity is
@@ -1074,7 +1226,8 @@ function ltVals() {
 function ltSide() {   // wide screens: top of the right-hand column
   return `<div class="lt-side lt-box"><h4>Time on this lecture</h4><div class="lt-big"><i class="lt-dot" aria-hidden="true"></i><span role="timer" data-lt="tot">00:00</span></div>
 <dl><div><dt>This sitting</dt><dd data-lt="sit">00:00</dd></div><div><dt>Today, all lectures</dt><dd data-lt="day">00:00</dd></div></dl>
-<div class="lt-row"><span class="lt-st"><span data-lt="st"></span></span><button type="button" class="btn sm" data-lt-act="pause">❚❚ Pause</button></div></div>`;
+<div class="lt-row"><span class="lt-st"><span data-lt="st"></span></span><button type="button" class="btn sm" data-lt-act="pause">❚❚ Pause</button></div>
+<a class="lt-sc" data-ltsc href="#atelier"><span aria-hidden="true">🏛</span><span>Its marble part</span><b data-ltscv>0%</b></a></div>`;
 }
 function ltPaint() {
   const on = !!(LT.id && S); document.body.classList.toggle('lt-on', on);
@@ -1083,6 +1236,9 @@ function ltPaint() {
   $$('[data-lt]').forEach(e => { const k = e.dataset.lt; e.textContent = k === 'st' ? (st === 'run' ? 'Counting' : st === 'man' ? 'Paused' : 'Paused · no activity') : ltFmt(v[k]); });
   $$('.lt-box').forEach(b => { if (b.dataset.st !== st) b.dataset.st = st; });
   $$('[data-lt-act="pause"]').forEach(b => { b.textContent = LT.man ? '▶ Resume' : '❚❚ Pause'; b.setAttribute('aria-pressed', String(LT.man)); });
+  const sc = scLec(LT.id), smid = (tmeta(LT.id) || {}).module;
+  $$('[data-ltscv]').forEach(e => { e.textContent = sc.done ? (sc.pol >= 1 ? 'polished' : 'gold') : Math.round(sc.p * 100) + '% carved'; });
+  $$('[data-ltsc]').forEach(a => { a.setAttribute('href', '#atelier/' + smid); });
 }
 const ltAct = () => { LT.act = Date.now(); if (LT.pend) { LT.conf += LT.pend; LT.pend = 0; } if (LT.idle) { LT.idle = false; ltPaint(); } };
 ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'scroll'].forEach(ev => addEventListener(ev, ltAct, { passive: true }));
@@ -1105,6 +1261,7 @@ setInterval(() => {
   b.innerHTML = `<div class="lt-more" id="ltMore" hidden><p class="lt-h">Time on this lecture</p>
 <dl><div><dt>This lecture</dt><dd data-lt="tot">00:00</dd></div><div><dt>This sitting</dt><dd data-lt="sit">00:00</dd></div><div><dt>Today, all lectures</dt><dd data-lt="day">00:00</dd></div></dl>
 <div class="lt-row"><span class="lt-st"><i class="lt-dot" aria-hidden="true"></i><span data-lt="st"></span></span><button type="button" class="btn sm" data-lt-act="pause">❚❚ Pause</button></div>
+<a class="lt-sc" data-ltsc href="#atelier"><span aria-hidden="true">🏛</span><span>Its marble part</span><b data-ltscv>0%</b></a>
 <p class="lt-note">Counts while this lecture is open and you are active. Stops when you leave the page, switch apps, or after 5 minutes without scrolling or touching.</p></div>
 <button type="button" class="lt-pill" aria-expanded="false" aria-controls="ltMore" aria-label="Time on this lecture. Tap for details"><i class="lt-dot" aria-hidden="true"></i><span role="timer" data-lt="tot">00:00</span></button>`;
   document.body.appendChild(b);
