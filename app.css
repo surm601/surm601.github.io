@@ -349,7 +349,7 @@ figure img.dgm-d { display: none; }
 figcaption { font: 14.5px/1.5 var(--display); padding: 10px 6px 2px; }
 figcaption .cr { display: block; color: var(--muted); font: 11.5px var(--mono); margin-top: 4px; }
 abbr { text-decoration: underline dotted color-mix(in srgb, var(--accent) 70%, transparent); text-underline-offset: 3px; cursor: help; }
-.pop { position: fixed; z-index: 80; max-width: 300px; background: var(--fg); color: var(--bg); font: 14px/1.4 var(--display); padding: 9px 12px; border-radius: 10px; box-shadow: var(--shadow-lg); }
+.pop { position: fixed; z-index: 95; max-width: 300px; background: var(--fg); color: var(--bg); font: 14px/1.4 var(--display); padding: 9px 12px; border-radius: 10px; box-shadow: var(--shadow-lg); }
 
 .markrow { margin: 26px 0 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 16px; border-radius: 12px; background: var(--sunk); font: 14px var(--display); }
 .markrow .btn.done { background: var(--good-soft); border-color: var(--good); color: var(--good); }
