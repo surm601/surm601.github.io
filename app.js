@@ -1286,6 +1286,16 @@ async function vivaData() {
   if (VD) return VD;
   VD = await getJSON('data/viva.json'); VD.byId = {}; VD.cases.forEach(c => { VD.byId[c.id] = c; });
   VD.fr = {}; (VD.frames.frames || []).forEach(f => { VD.fr[f.id] = f; });
+  const FO = VD.frames.focus;   // the module head's 12 OSCE topics (Raed, 22 Dec): every other case is hidden, not deleted
+  if (FO && (FO.topics || []).length) {
+    const keep = new Set(FO.topics.flatMap(x => x.cases)), rn = new Set(FO.topics.flatMap(x => x.rapid || []));
+    VD.allCases = VD.cases; VD.cases = VD.cases.filter(c => keep.has(c.id));
+    VD.frames.rapid = (VD.frames.rapid || []).filter(q => rn.has(q.n)).concat(FO.topics.flatMap((x, k) => (x.rq || []).map(q => Object.assign({ f: k + 1 }, q))));
+    const txt = c => c.steps.map(s => ((s.ask || '') + ' ' + (s.core || '')).replace(/<[^>]+>/g, ' '));
+    VD.frames.scripts = (VD.frames.scripts || []).filter(x => VD.cases.some(c => c.steps.some((s, i) => (x.frames || []).includes(vFrame(s)) || (x.match && new RegExp(x.match, 'i').test(txt(c)[i])))));
+    const all = VD.cases.map(c => c.stem + ' ' + c.steps.map(s => (s.ask || '') + ' ' + (s.core || '') + ' ' + (s.answer || '')).join(' ')).join(' ').replace(/<[^>]+>/g, ' ');
+    VD.frames.scores = (VD.frames.scores || []).filter(s => { if ((FO.keep_scores || []).includes(s.id)) return true; try { return new RegExp('(^|[^A-Za-z])(' + s.match.join('|') + ')(?![a-z])').test(all); } catch (e) { return true; } });
+  }
   return VD;
 }
 const VFRE = [['ATLS', /primary survey|atls/i], ['F1', /summar|present the case|opening|first impression|your impression/i], ['F2', /differential|what else|could it be|causes/i], ['F8', /classif|grade|grading|score|staging|criteria/i], ['F7', /complicat|go wrong|deteriorat/i], ['F5', /investigat|test|imaging|scan|x-ray|bloods|confirm/i], ['F4', /examin|look for/i], ['F3', /history|would you ask/i]];
@@ -1458,6 +1468,8 @@ const vRead = id => (((S.vs || (S.vs = {}))[id]) || {}).n || 0;
 function vMarkRead(id) { const r = (S.vs || (S.vs = {}))[id] || {}; S.vs[id] = { n: (r.n || 0) + 1, t: Date.now() }; save(); }
 function vOrder(D) {   // study order: the 29 viva topics in the list's order (Prof. Hesham's case first), then the extra cases
   if (D.order) return D.order;
+  const rk = c => (c.id === 'past-hesham-mvc-spleen' ? 0 : c.source ? 2 : 1);
+  if (D.frames.focus) { const seen = new Set(), out = []; D.frames.focus.topics.forEach(x => x.cases.map(id => D.byId[id]).filter(Boolean).sort((a, b) => rk(a) - rk(b)).forEach(c => { if (!seen.has(c.id)) { seen.add(c.id); out.push(c); } })); D.rest = []; return (D.order = out); }
   const tops = D.frames.topics || [], seen = new Set(), out = [];
   const rank = c => (c.id === 'past-hesham-mvc-spleen' ? 0 : /^(vasc|plastic)-/.test(c.id) ? 3 : c.source ? 2 : 1);
   tops.forEach(t => {
@@ -1467,7 +1479,9 @@ function vOrder(D) {   // study order: the 29 viva topics in the list's order (P
   const rest = D.cases.filter(c => !seen.has(c.id)).sort((a, b) => a.system.localeCompare(b.system));
   D.order = out.concat(rest); D.rest = rest; return D.order;
 }
-const vTopic = (D, c) => (D.frames.topics || []).find(t => t.n === (c.topics || [])[0]);
+const vFocusRq = (D, k) => { const x = D.frames.focus.topics[k]; return (D.frames.rapid || []).filter(q => q.f ? q.f === k + 1 : !q.f && (x.rapid || []).includes(q.n)); };
+const vFocusOf = (D, q) => { const F = D.frames.focus; if (!F) return null; const k = q.f ? q.f - 1 : F.topics.findIndex(x => (x.rapid || []).includes(q.n)); return k < 0 ? null : { n: k + 1, name: F.topics[k].name }; };
+const vTopic = (D, c) => D.frames.focus ? (() => { const k = D.frames.focus.topics.findIndex(x => x.cases.includes(c.id)); if (k < 0) return null; const x = D.frames.focus.topics[k], live = x.cases.filter(id => D.byId[id]); return { n: k + 1, name: x.name, rq: vFocusRq(D, k), last: live[live.length - 1] === c.id, pt: (x.say ? [x.say] : []).concat((x.pitch || []).map(n => vPitch(D, n))).filter(Boolean) }; })() : (D.frames.topics || []).find(t => t.n === (c.topics || [])[0]);
 const vReadChip = id => { const n = vRead(id); return n ? `<span class="vx-sc ${n > 1 ? 'good' : 'mid'}">read${n > 1 ? ' ×' + n : ''}</span>` : '<span class="vx-sc new">not read</span>'; };
 const vCaseMeta = c => `${c.kind === 'long' ? 'Long case' : 'Short case'} · ${c.steps.length} questions${c.id === 'past-hesham-mvc-spleen' ? ' · <span class="vx-asked">★ Prof. Hesham</span>' : c.source ? ' · <span class="vx-asked">real past case</span>' : ''}`;
 
@@ -1481,9 +1495,10 @@ async function vivaHome() {
 <p class="lead">Three stages, in this order: learn the answer method, study the cases until you can say the answers, and only then test yourself, case by case and in a mock viva.</p></div>
 <div class="vx-stages">
  <a class="vx-stage${learned ? ' done' : ' now'}" href="#viva/learn"><b>1</b><div><h3>Learn the method</h3><p>The 5 S answer order, the 9 short frameworks with examples, how examiners ask, and how to memorise the answers.</p><span class="vx-stat">${learned ? '✓ Done · open again any time' : 'Start here · about 20 minutes'}</span></div></a>
- <a class="vx-stage${learned && read2 < n ? ' now' : ''}" href="#viva/study"><b>2</b><div><h3>Study the cases</h3><p>${n} cases under the 29 viva topics. Every question with its model answer right under it, the points that earn the marks, and what fails the case.</p><span class="vx-stat">Read ${read}/${n} · twice or more ${read2}</span></div></a>
+ <a class="vx-stage${learned && read2 < n ? ' now' : ''}" href="#viva/study"><b>2</b><div><h3>Study the cases</h3><p>${n} cases under the ${D.frames.focus ? D.frames.focus.topics.length + ' OSCE topics' : '29 viva topics'}. Every question with its model answer right under it, the points that earn the marks, and what fails the case.</p><span class="vx-stat">Read ${read}/${n} · twice or more ${read2}</span></div></a>
  <a class="vx-stage" href="#viva/test"><b>3</b><div><h3>Test yourself</h3><p>After you have studied a topic: case by case aloud with the answer hidden until you have spoken, then the 20-minute mock viva.</p><span class="vx-stat">Tested ${tested}/${n}</span></div></a>
 </div>
+${D.frames.focus ? `<div class="card vx-focus"><p class="eyebrow">🎯 ${esc(D.frames.focus.title)}</p><p>${esc(D.frames.focus.note)}</p><ol class="vx-fl">${D.frames.focus.topics.map(x => { const cs = x.cases.map(id => D.byId[id]).filter(Boolean), r = cs.filter(c => vRead(c.id)).length; return `<li><a href="#viva/s/${cs[0] ? cs[0].id : ''}">${esc(x.name)}</a> <span class="small muted">${r}/${cs.length} read</span></li>`; }).join('')}</ol><a class="btn pri sm" href="#viva/study">Study the 12 topics</a></div>` : ''}
 ${H ? `<div class="vx-feat2"><b>★</b><div><h3>Prof. Hesham's case</h3><p>The case from his revision session, his questions in his order: car crash, airway, pelvis, chest, shock, FAST, spleen.</p><div class="row"><a class="btn pri sm" href="#viva/s/${H.id}">Study it</a><a class="btn sm" href="#viva/c/${H.id}">Test me on it</a>${vReadChip(H.id)}</div></div></div>` : ''}
 <div class="vx-feat2 vx-past"><b>📁</b><div><h3>Real cases from previous exams (${D.cases.filter(c => c.source).length})</h3><p>The cases examiners actually asked in past batches, in their order, with the answers corrected to current guidelines.</p><div class="row"><a class="btn pri sm" href="#viva/study/past">Study them</a><a class="btn sm" href="#viva/test/past">Test me on them</a></div></div></div>
 <div class="grid2 vx-cards">
@@ -1495,7 +1510,7 @@ ${H ? `<div class="vx-feat2"><b>★</b><div><h3>Prof. Hesham's case</h3><p>The c
   ${nextRead ? `<a class="btn pri" href="${learned ? '#viva/s/' + nextRead.id : '#viva/learn'}">${learned ? 'Continue studying: ' + esc(nextRead.title) : 'Start: learn the method'}</a>` : ''}</div>
  <div class="card"><p class="eyebrow">Also useful while studying</p>
   <p><a href="#viva/danger">⛔ The danger list</a>: every unsafe answer that fails a case, in one page.</p>
-  ${(VD.frames.scripts || []).length ? `<p><a href="#viva/learn#az">📜 The ${VD.frames.scripts.length} A to Z scripts</a>: trauma, traumatic arrest, shock, the unwell patient, head injury, burns; examinations (abdomen, groin, breast, thyroid, scrotum, rectal, lumps, vascular, injured limb); blood gases; catheter, NG tube, chest drain; pre-op, history, investigations, complications.</p>` : ''}
+  ${(VD.frames.scripts || []).length ? `<p><a href="#viva/learn#az">📜 The ${VD.frames.scripts.length} A to Z scripts</a>: ${D.frames.focus ? esc(VD.frames.scripts.map(x => x.name.replace(/,? A to Z$/, '').replace(/:.*$/, '')).join(', ')) + '.' : 'trauma, traumatic arrest, shock, the unwell patient, head injury, burns; examinations (abdomen, groin, breast, thyroid, scrotum, rectal, lumps, vascular, injured limb); blood gases; catheter, NG tube, chest drain; pre-op, history, investigations, complications.'}</p>` : ''}
   <p><a href="#viva/learn#fr">The 9 frameworks</a>: the answer order for each kind of question.</p>
   <p><a href="#viva/ref">📋 Scores and normal values</a>: every score table and lab normal range used in the cases.</p>
   <p class="small muted">Your reading marks and test scores are saved to your account and move with you between devices.</p></div>
@@ -1533,7 +1548,14 @@ ${(F.frames || []).map(f => `<div class="card vx-frame" id="fr-${f.id}"><div cla
 async function vivaStudy(past) {   // past: only the real cases from previous exams (student ticket 5, 21 Dec)
   const D = await vivaData(), order = vOrder(D).filter(c => !past || c.source), n = past ? order.length : D.cases.length, read = order.filter(c => vRead(c.id)).length;
   const row = c => `<a class="vx-case" href="#viva/s/${c.id}"><div><b>${esc(c.title)}</b><span class="small muted">${vCaseMeta(c)}</span></div>${vReadChip(c.id)}</a>`;
-  const secs = (D.frames.sections || []).map(([k, name]) => {
+  const FO = D.frames.focus;
+  const secs = FO ? `<h2 class="vx-h2">${esc(FO.title)}</h2><p class="muted small">${esc(FO.note)}</p>` + FO.topics.map((x, k) => {
+      const cs = order.filter(c => x.cases.includes(c.id)); if (!cs.length) return '';
+      const r = cs.filter(c => vRead(c.id)).length, traps = vTraps(cs), rq = vFocusRq(D, k), pt = (x.say ? [x.say] : []).concat((x.pitch || []).map(n => vPitch(D, n))).filter(Boolean);
+      return `<div class="vx-topic"><h3><span class="vx-tn">${k + 1}</span>${esc(x.name)} <small>${r}/${cs.length} read</small></h3>${pt.map(vPitchBox).join('')}<div class="vx-list">${cs.map(row).join('')}</div>
+${traps.length ? `<details class="vx-traps"><summary>⛔ Traps in this topic (${traps.length})</summary><ul>${traps.map(q => `<li>${esc(q)}</li>`).join('')}</ul></details>` : ''}
+${rq.length ? `<details class="vx-rq"><summary>⚡ Quick questions for this topic (${rq.length})</summary>${rq.map(q => `<div class="vx-rqi"><p class="vx-rqq">${esc(q.q)}</p><p class="vx-rqa">${esc(q.a)}</p><p class="small muted">${esc(q.src)}</p></div>`).join('')}</details>` : ''}</div>`; }).join('')
+    : (D.frames.sections || []).map(([k, name]) => {
     const ts = (D.frames.topics || []).filter(t => t.sec === k).map(t => { const cs = order.filter(c => (c.topics || [])[0] === t.n); if (!cs.length) return '';
       const r = cs.filter(c => vRead(c.id)).length;
       const traps = vTraps(cs), rq = vRapid(D, t.n);
@@ -1548,7 +1570,7 @@ ${rq.length ? `<details class="vx-rq"><summary>⚡ Quick questions for this topi
 <div class="chips vx-filter" style="margin:6px 0 10px"><a class="btn sm${past ? '' : ' pri'}" href="#viva/study">All ${D.cases.length} cases</a><a class="btn sm${past ? ' pri' : ''}" href="#viva/study/past">📁 Only the ${D.cases.filter(c => c.source).length} real past-exam cases</a></div>
 <p class="small"><a href="#viva/ref">📋 Scores and normal values</a>: every score table and normal range in one page.</p>
 <div class="vx-prog">${bar(n ? read / n : 0, 'good')}<span class="small muted">${read} of ${n} cases read</span></div>
-${vRead('_method') ? '' : `<p class="vx-bridge"><b>Not done yet:</b> <a href="#viva/learn">learn the method first</a> (about 20 minutes); every case below uses it.</p>`}
+${vRead('_method') ? '' : D.frames.focus ? `<p class="small muted">Every case below already answers in the examiner's order, so you can start with the cases. <a href="#viva/learn">The answer method</a> (about 20 minutes) is optional.</p>` : `<p class="vx-bridge"><b>Not done yet:</b> <a href="#viva/learn">learn the method first</a> (about 20 minutes); every case below uses it.</p>`}
 ${secs}
 ${rest.length && !past ? `<h2 class="vx-h2">More cases (beyond the 29 topics)</h2><p class="muted small">Vascular, plastics, upper GI cancers and others: useful if you have time after the 29 topics.</p><div class="vx-list">${rest.map(row).join('')}</div>` : ''}
 </div>`;
@@ -1564,7 +1586,7 @@ async function vivaSheet(id) {
 ${c.source ? `<p class="small muted" style="margin:-4px 0 10px">From a previous exam: ${esc(c.source.replace(/^past batch:\s*/i, ''))}</p>` : ''}
 <p class="small"><a href="#viva/ref">📋 Scores and normal values</a> · tap any underlined score to open its table</p>
 <p class="vx-howto">${n ? `You have read this case ${n === 1 ? 'once' : n + ' times'}. Read it again aloud, saying each core answer in its order.` : 'First read: understand why each answer follows from what the examiner gives you. Then read it again aloud.'}</p>
-${t ? vPitchBox(vPitch(D, t.n)) : ''}
+${t ? (t.pt || [vPitch(D, t.n)]).map(vPitchBox).join('') : ''}
 <div class="vx-stem"><span class="who" aria-hidden="true">Dr</span><div>${c.stem}</div></div>
 ${(c.frames || []).length ? `<p class="small muted">This case trains: ${c.frames.map(f => esc(vFname(f))).join(' · ')}</p>` : ''}
 ${c.steps.map((s, k) => { const f = VD.fr[vFrame(s)] || { name: vFrame(s), heads: [] }; return `<div class="vx-card vx-sq">
@@ -1578,6 +1600,8 @@ ${(s.must || []).length ? `<div class="vx-marks"><p class="eyebrow">The marks ar
 ${(s.danger || []).length ? `<div class="vx-danger"><b>Never (an unsafe answer fails the case):</b><ul>${s.danger.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
 </div>`; }).join('')}
 ${(c.pearls || []).length ? `<div class="card vx-pearls"><p class="eyebrow">Examiner favourites</p><ul>${c.pearls.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>` : ''}
+${t && t.rq && t.rq.length ? `<details class="card vx-rq vx-trq"${t.last ? ' open' : ''}><summary>⚡ Also asked on ${esc(t.name)} (${t.rq.length}): say the answer, then open it</summary>${t.rq.map(q => `<details class="vx-rqi"><summary class="vx-rqq">${esc(q.q)}</summary><p class="vx-rqa">${esc(q.a)}</p><p class="small muted">${esc(q.src)}</p></details>`).join('')}</details>` : ''}
+${(c.lectures || []).filter(l => tmeta(l)).length ? `<p class="small vx-more-l">Want more than the exam needs? The lecture${c.lectures.filter(l => tmeta(l)).length > 1 ? 's' : ''}: ${c.lectures.filter(l => tmeta(l)).map(l => `<a href="#t-${l}">${esc(tmeta(l).title)}</a>`).join(' · ')}</p>` : ''}
 ${(c.refs || []).length ? `<details class="vx-refs"><summary>References</summary><ul>${c.refs.map(r => `<li>${esc(r)}</li>`).join('')}</ul></details>` : ''}
 <div class="vx-sheetbar"><button class="btn pri" id="vxRd">✓ I read it${n ? ' again' : ''}${next ? ': next case' : ''}</button><a class="btn" href="#viva/c/${c.id}">Test me on this case</a>${prev ? `<a class="btn" href="#viva/s/${prev.id}">← Previous</a>` : ''}</div>
 </div>`;
@@ -1607,7 +1631,7 @@ ${studied ? '' : `<p class="vx-bridge"><b>You have not studied any case yet.</b>
  <div class="card"><p class="eyebrow">How you answer, by part</p>${Object.keys(fr).length ? Object.keys(VD.fr).filter(k => fr[k]).map(k => { const p = fr[k][1] ? fr[k][0] / fr[k][1] : 0; return `<div class="vx-wrow"><span>${esc(vFname(k))}</span>${bar(p, vCls(p))}<b>${vPct(p)}</b></div>`; }).join('') : '<p class="small muted">After your first tested cases, this shows which part of your answers is weakest.</p>'}
  <p class="small muted" style="margin-top:8px">${done} of ${D.cases.length} cases tested.</p></div>
 </div>
-<div class="chips vx-filter" id="vxF">${[['studied', 'Studied, not tested'], ['all', 'All cases'], ['A', 'The 29 topics'], ['past', 'Real past cases'], ['long', 'Long cases'], ['short', 'Short cases'], ['todo', 'Not tested']].map(([k, l]) => `<label><input type="radio" name="vf" value="${k}" ${filt === k ? 'checked' : ''}>${l}</label>`).join('')}</div>
+<div class="chips vx-filter" id="vxF">${[['studied', 'Studied, not tested'], ['all', 'All cases'], ...(D.frames.focus ? [] : [['A', 'The 29 topics']]), ['past', 'Real past cases'], ['long', 'Long cases'], ['short', 'Short cases'], ['todo', 'Not tested']].map(([k, l]) => `<label><input type="radio" name="vf" value="${k}" ${filt === k ? 'checked' : ''}>${l}</label>`).join('')}</div>
 <div id="vxList">${vivaList(D, filt)}</div>
 <p class="small muted" style="margin-top:18px">Practising with a friend? Open a case and switch on <b>Examiner mode</b>: your friend sees the model answer and ticks the points while you speak.</p>
 </div>`;
@@ -1826,8 +1850,8 @@ function vMockEnd(stopped) {
 async function vivaRapid() {   // test stage: quick-fire questions with the answer hidden until you have spoken
   const D = await vivaData(), L = D.frames.rapid || [], tops = D.frames.topics || [];
   let pool = shuffle(L.slice()), k = 0;
-  const draw = () => { const q = pool[k % pool.length], t = tops.find(x => x.n === q.n);
-    $('#vxRq').innerHTML = `<p class="eyebrow">Question ${k + 1} · topic ${q.n}${t ? '. ' + esc(t.name) : ''}</p><p class="vx-ask">${esc(q.q)}</p>
+  const draw = () => { const q = pool[k % pool.length], t = vFocusOf(D, q) || tops.find(x => x.n === q.n);
+    $('#vxRq').innerHTML = `<p class="eyebrow">Question ${k + 1} · topic ${t ? t.n + '. ' + esc(t.name) : q.n}</p><p class="vx-ask">${esc(q.q)}</p>
 <div id="vxRqA" hidden><div class="vx-core"><p class="eyebrow">Model answer</p><p>${esc(q.a)}</p></div><p class="small muted">${esc(q.src)}</p></div>
 <div class="row" style="margin-top:10px"><button class="btn pri" id="vxRqS">I said my answer: show it</button><button class="btn" id="vxRqN">Next question</button></div>`;
     $('#vxRqS').onclick = () => { $('#vxRqA').hidden = false; $('#vxRqS').hidden = true; vAnnot($('#vxRqA'), { score: true }); vAbbr($('#vxRqA')); };

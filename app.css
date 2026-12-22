@@ -839,3 +839,13 @@ body.bare .lt-fab, body:has(#modal:not([hidden])) .lt-fab, body:has(.rail.open) 
 .sc-home > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; } .sc-home small { color: var(--muted); }
 .sc-home-i { font-size: 26px; } .sc-home .go { color: var(--accent); font: 600 14px var(--display); white-space: nowrap; }
 @media (max-width: 520px) { .sc-sum { gap: 6px; } .sc-sum b { font-size: 18px; } .sc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .sc-label h1 { font-size: 23px; } }
+
+/* the 12 OSCE topics the module head named (22 Dec) */
+.vx-focus{margin:14px 0;border-left:4px solid var(--accent,#b8860b)}
+.vx-fl{columns:2;column-gap:28px;margin:8px 0 12px;padding-left:22px}
+.vx-fl li{break-inside:avoid;margin:3px 0}
+@media (max-width:640px){.vx-fl{columns:1}}
+.vx-trq { margin: 14px 0; } .vx-trq > summary { cursor: pointer; font-weight: 650; }
+.vx-trq .vx-rqi > summary { cursor: pointer; list-style: none; } .vx-trq .vx-rqi > summary::-webkit-details-marker { display: none; }
+.vx-trq .vx-rqi > summary::before { content: '▸ '; color: var(--accent); } .vx-trq .vx-rqi[open] > summary::before { content: '▾ '; }
+.vx-more-l { margin: 10px 0; }
