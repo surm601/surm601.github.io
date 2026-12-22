@@ -20,11 +20,11 @@ window.SURM_CONFIG = {
   backend: "https://script.google.com/macros/s/AKfycbyy5-psPBTnMBJvyQ2cuG0B6Hv2lwyNQ2UZJ14ZIjcZe-p-0JRaRwTVzyBrY6FTRujK_A/exec",                              /* Google Apps Script web-app URL (set at deploy) */
   final: "2026-12-20T08:00:00+03:00",
   osce: "2026-12-24T08:00:00+03:00",
-  build: "202612221649"
+  build: "202612221700"
 };
 try { var th = localStorage.getItem('surm601:theme'); if (th) document.documentElement.dataset.theme = th; } catch (e) {}
 </script>
-<link rel="stylesheet" href="app.css?v=202612221649">
+<link rel="stylesheet" href="app.css?v=202612221700">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -51,7 +51,7 @@ try { var th = localStorage.getItem('surm601:theme'); if (th) document.documentE
     <div class="rail-nav" id="railNav">
       <a href="#home" data-r="home"><span class="ni">◎</span>Dashboard</a>
       <a href="#viva" data-r="viva"><span class="ni">🎙</span>Viva practice<em class="nnew">new</em></a>
-      <a href="#atelier" data-r="atelier"><span class="ni">🏛</span>Your atelier<em class="nnew">new</em></a>
+      <!-- atelier hidden 22 Dec (Raed): <a href="#atelier" data-r="atelier"><span class="ni">🏛</span>Your atelier<em class="nnew">new</em></a> -->
       <a href="#round" data-r="round"><span class="ni">🩺</span>Ward round</a>
       <a href="#exam" data-r="exam"><span class="ni">✎</span>Exam simulator</a>
       <a href="#cards" data-r="cards"><span class="ni">⚡</span>Rapid recall</a>
@@ -85,6 +85,6 @@ try { var th = localStorage.getItem('surm601:theme'); if (th) document.documentE
 <div id="modal" class="modal" hidden><div class="modal-card" role="dialog" aria-modal="true" id="modalCard"></div></div>
 <div id="pop" class="pop" hidden></div>
 
-<script src="app.js?v=202612221649"></script>
+<script src="app.js?v=202612221700"></script>
 </body>
 </html>

@@ -591,8 +591,7 @@ async function route(soft) {
     else if (h === 'viva/sprint') await vivaSprint();
     else if (h === 'viva/danger') await vivaDanger();
     else if (h.startsWith('viva/c/')) await vivaCase(h.slice(7));
-    else if (h === 'atelier') await atelierHome();
-    else if (h.startsWith('atelier/')) await atelierPiece(h.slice(8));
+    else if (h === 'atelier' || h.startsWith('atelier/')) { if (!SC_ON) { location.replace('#home'); return; } if (h === 'atelier') await atelierHome(); else await atelierPiece(h.slice(8)); }
     else if (h === 'mistakes') await mistakesView();
     else if (h === 'me') meView();
     else homeView();
@@ -656,7 +655,7 @@ function homeView() {
  </div>
 </section>
 ${CFG.backend && !CODE ? `<div class="card" style="margin-top:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div style="flex:1"><b class="ui">Turn on sync</b><p class="small muted" style="margin:2px 0 0">Get a personal link so your progress follows you to every device.</p></div><button class="btn pri" id="goSync">Get my link</button></div>` : ''}
-${(() => { const a = M.modules.map(m => scMod(m.id)), np = a.reduce((s, x) => s + x.parts.length, 0), nc = a.reduce((s, x) => s + x.parts.filter(p => p.p > 0).length, 0), ng = a.reduce((s, x) => s + x.nDone, 0);
+${!SC_ON ? '' : (() => { const a = M.modules.map(m => scMod(m.id)), np = a.reduce((s, x) => s + x.parts.length, 0), nc = a.reduce((s, x) => s + x.parts.filter(p => p.p > 0).length, 0), ng = a.reduce((s, x) => s + x.nDone, 0);
   return `<a class="card sc-home" href="#atelier"><span class="sc-home-i" aria-hidden="true">🏛</span><span><b class="ui">Your atelier</b><small>${nc ? `${nc} of ${np} marble parts carved · ${ng} gold seam${ng === 1 ? '' : 's'}` : 'Every lecture you read carves a marble piece'}</small></span><span class="go">Open →</span></a>`; })()}
 <div class="grid2">
  <section class="card"><div class="plan-top"><div><h2>Today’s plan</h2><p class="sub" style="margin:0">${st.remaining > 0 ? `To finish both readings by the final: about <b>${Math.max(1, Math.round(st.perDay / (st.units / 2 / st.total)))} lecture readings</b> a day (≈${st.perDay} sections). Today: ${st.todaySec} sections.` : 'Both readings done. Now drill the questions.'}</p></div>${ring(st.todaySec / Math.max(1, st.perDay), 74, 8, `${st.todaySec}/${st.perDay}`)}</div>
@@ -705,7 +704,7 @@ function markSection(id, i, pass) {
   const after = topicPass(id), t = tmeta(id);
   const finished = (pass === 1 && before.c1 < after.n && after.c1 >= after.n) || (pass === 2 && before.c2 < after.n && after.c2 >= after.n);
   if (finished) { tp['r' + pass] = Date.now(); setTimeout(() => { award(50, pass === 1 ? 'Lecture read' : 'Lecture read twice'); confetti(150);
-    const nx = nextInModule(id, pass) || nextUp(1)[0]; modal(`<div class="big">${pass === 1 ? '🧤' : '🏅'}</div><p class="eyebrow">${pass === 1 ? 'First reading complete' : 'Second reading complete'}</p><h2>${esc(t.title)}</h2><p>${pass === 1 ? 'Every section read once. The second reading is now open for this lecture.' : 'Read twice. Now test it in the exam simulator and on the ward round.'}</p><p class="small">🏛 ${pass === 1 ? 'Its part of your marble piece is finished and its gold seam is filled.' : 'Its marble part is now polished.'} <a href="#atelier/${t.module}" data-close>See it in your atelier</a></p><div class="row" style="justify-content:center">${nx ? `<a class="btn pri" href="#t-${nx.t.id}/s${nx.i}" data-close>Next: ${esc(nx.t.title)}</a>` : ''}<a class="btn" href="#round" data-close>Ward round</a></div>`); }, 500); }
+    const nx = nextInModule(id, pass) || nextUp(1)[0]; modal(`<div class="big">${pass === 1 ? '🧤' : '🏅'}</div><p class="eyebrow">${pass === 1 ? 'First reading complete' : 'Second reading complete'}</p><h2>${esc(t.title)}</h2><p>${pass === 1 ? 'Every section read once. The second reading is now open for this lecture.' : 'Read twice. Now test it in the exam simulator and on the ward round.'}</p>${SC_ON ? `<p class="small">🏛 ${pass === 1 ? 'Its part of your marble piece is finished and its gold seam is filled.' : 'Its marble part is now polished.'} <a href="#atelier/${t.module}" data-close>See it in your atelier</a></p>` : ''}<div class="row" style="justify-content:center">${nx ? `<a class="btn pri" href="#t-${nx.t.id}/s${nx.i}" data-close>Next: ${esc(nx.t.title)}</a>` : ''}<a class="btn" href="#round" data-close>Ward round</a></div>`); }, 500); }
   $$('.markrow').forEach(r => { r.innerHTML = markHTML(id, +r.dataset.i); });
   const pb = $('#passbox'); if (pb) pb.innerHTML = passBoxes(id);
   $$('.otp a[data-jump]').forEach((a, k) => { const tk = $('.tick', a); if (tk) tk.className = tickCls(id, k); });
@@ -1046,6 +1045,7 @@ function bindTickets(k) {
     finally { b.disabled = false; }
   }));
 }
+const SC_ON = false;   // Raed, 22 Dec 16:57: atelier hidden until its rework (set true to bring it back)
 /* ================= your atelier (Raed, 22 Dec 2026: «موضوع المجسم حق المذاكرة»; chosen by the committee: Gold Seams) =================
    Every module is a white-marble piece and every lecture carves its own part of it. Reading carves: each section ticked
    carves its share, and the lecture timer chips away between ticks (at most 90% of one section's share without its tick,
@@ -1227,7 +1227,7 @@ function ltSide() {   // wide screens: top of the right-hand column
   return `<div class="lt-side lt-box"><h4>Time on this lecture</h4><div class="lt-big"><i class="lt-dot" aria-hidden="true"></i><span role="timer" data-lt="tot">00:00</span></div>
 <dl><div><dt>This sitting</dt><dd data-lt="sit">00:00</dd></div><div><dt>Today, all lectures</dt><dd data-lt="day">00:00</dd></div></dl>
 <div class="lt-row"><span class="lt-st"><span data-lt="st"></span></span><button type="button" class="btn sm" data-lt-act="pause">❚❚ Pause</button></div>
-<a class="lt-sc" data-ltsc href="#atelier"><span aria-hidden="true">🏛</span><span>Its marble part</span><b data-ltscv>0%</b></a></div>`;
+${SC_ON ? '<a class="lt-sc" data-ltsc href="#atelier"><span aria-hidden="true">🏛</span><span>Its marble part</span><b data-ltscv>0%</b></a>' : ''}</div>`;
 }
 function ltPaint() {
   const on = !!(LT.id && S); document.body.classList.toggle('lt-on', on);
@@ -1261,7 +1261,7 @@ setInterval(() => {
   b.innerHTML = `<div class="lt-more" id="ltMore" hidden><p class="lt-h">Time on this lecture</p>
 <dl><div><dt>This lecture</dt><dd data-lt="tot">00:00</dd></div><div><dt>This sitting</dt><dd data-lt="sit">00:00</dd></div><div><dt>Today, all lectures</dt><dd data-lt="day">00:00</dd></div></dl>
 <div class="lt-row"><span class="lt-st"><i class="lt-dot" aria-hidden="true"></i><span data-lt="st"></span></span><button type="button" class="btn sm" data-lt-act="pause">❚❚ Pause</button></div>
-<a class="lt-sc" data-ltsc href="#atelier"><span aria-hidden="true">🏛</span><span>Its marble part</span><b data-ltscv>0%</b></a>
+${SC_ON ? '<a class="lt-sc" data-ltsc href="#atelier"><span aria-hidden="true">🏛</span><span>Its marble part</span><b data-ltscv>0%</b></a>' : ''}
 <p class="lt-note">Counts while this lecture is open and you are active. Stops when you leave the page, switch apps, or after 5 minutes without scrolling or touching.</p></div>
 <button type="button" class="lt-pill" aria-expanded="false" aria-controls="ltMore" aria-label="Time on this lecture. Tap for details"><i class="lt-dot" aria-hidden="true"></i><span role="timer" data-lt="tot">00:00</span></button>`;
   document.body.appendChild(b);
