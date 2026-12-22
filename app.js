@@ -1509,12 +1509,13 @@ function vMarkSheet(c) {
   const fails = dz.length ? `<div class="vx-danger"><b>✗ Critical fails: any one fails the station</b><ul class="vx-x">${dz.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
   return `<details class="card vx-msheet" data-ms><summary>📝 Test yourself on the marking sheet (${n} marks)</summary>
 <p class="small muted">Read each question, say your answer aloud, then open its marks and tick what you said. Each named point is a mark; vague headings earn nothing.</p>
-<div class="vx-tbl"><table><thead><tr><th>Q</th><th>The examiner asks</th><th>Marks</th></tr></thead><tbody>${c.steps.map((s, k) => `<tr><td>${k + 1}</td><td>${esc(s.ask)}</td><td><button type="button" class="btn sm" data-msq="${k}">I said it: show the ${(s.must || []).length} marks</button><ul class="vx-msl" data-msl="${k}" hidden>${(s.must || []).map(x => `<li><label><input type="checkbox" data-msc> ${esc(x)}</label></li>`).join('')}</ul></td></tr>`).join('')}</tbody></table></div>
+<div class="vx-msstem"><p class="eyebrow">The case</p>${c.stem}</div>
+<div class="vx-tbl"><table><thead><tr><th>Q</th><th>The examiner asks</th><th>Marks</th></tr></thead><tbody>${c.steps.map((s, k) => `<tr><td>${k + 1}</td><td>${esc(s.ask)}${s.given ? `<div class="vx-msgiv"><span class="small muted">The examiner hands you:</span>${s.given}</div>` : ''}</td><td><button type="button" class="btn sm" data-msq="${k}">Show ${(s.must || []).length} marks</button><ul class="vx-msl" data-msl="${k}" hidden>${(s.must || []).map(x => `<li><label><input type="checkbox" data-msc> ${esc(x)}</label></li>`).join('')}</ul></td></tr>`).join('')}</tbody></table></div>
 ${dz.length ? `<p><label><input type="checkbox" data-msf> I said or did one of the critical fails</label></p>` : ''}
 <p class="vx-mss"><b data-mst>0 / ${n}</b> <span class="small muted" data-msv>Tick the points you said.</span></p>
 <details class="vx-more"><summary>See the critical fails</summary>${fails}</details></details>
 <details class="card vx-msheet vx-akey"><summary>✅ The filled form: what to say for each question</summary>
-<ol class="vx-ak">${c.steps.map(s => `<li><p class="vx-akq">${esc(s.ask)}</p><div class="vx-aka">${s.core || s.answer}</div></li>`).join('')}</ol>${fails}</details>`;
+<div class="vx-msstem"><p class="eyebrow">The case</p>${c.stem}</div><ol class="vx-ak">${c.steps.map(s => `<li><p class="vx-akq">${esc(s.ask)}</p>${s.given ? `<div class="vx-msgiv"><span class="small muted">The examiner hands you:</span>${s.given}</div>` : ''}<div class="vx-aka">${s.core || s.answer}</div></li>`).join('')}</ol>${fails}</details>`;
 }
 function vMarkSheetWire(root) {   // the self-test form: reveal per question, live score
   const ms = $('[data-ms]', root); if (!ms) return;

@@ -864,3 +864,6 @@ body.bare .lt-fab, body:has(#modal:not([hidden])) .lt-fab, body:has(.rail.open) 
 .vx-sgf figcaption { text-align: center; margin-top: 4px; }
 .vx-sgm .vx-sgc p { color: var(--fg); margin: 0 0 8px; } .vx-sgm .vx-sgc p.small { color: var(--muted); }
 .vx-sgf figcaption { display: grid; gap: 2px; } .vx-sgsh { font-size: 14px; color: var(--fg); }
+.vx-msstem { background: var(--sunk); border-radius: 10px; padding: 10px 12px; margin: 10px 0; } .vx-msstem p { margin: 0 0 6px; }
+.vx-msgiv { margin-top: 6px; padding: 6px 8px; border-left: 3px solid var(--accent); background: rgba(15,107,95,.06); font-size: 14px; } .vx-msgiv p { margin: 2px 0; }
+.vx-msheet [data-msq] { white-space: nowrap; }
