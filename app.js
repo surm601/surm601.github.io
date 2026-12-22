@@ -1479,6 +1479,16 @@ function vOrder(D) {   // study order: the 29 viva topics in the list's order (P
   const rest = D.cases.filter(c => !seen.has(c.id)).sort((a, b) => a.system.localeCompare(b.system));
   D.order = out.concat(rest); D.rest = rest; return D.order;
 }
+// the case's own examiner marking sheet (22 Dec, modelled on the department's mock-viva forms): every named point is a mark,
+// any "Never" item fails the station whatever the score
+function vMarkSheet(c) {
+  const n = c.steps.reduce((a, s) => a + (s.must || []).length, 0), dz = [...new Set(c.steps.flatMap(s => s.danger || []))];
+  if (!n) return '';
+  return `<details class="card vx-msheet"><summary>📝 The examiner's marking sheet for this case (${n} marks${dz.length ? ` · ${dz.length} critical fail${dz.length > 1 ? 's' : ''}` : ''})</summary>
+<p class="small muted">How the examiner marks: each named point below earns its mark when you say it, even if you say it before its question; vague headings earn nothing. Any critical fail fails the station, whatever the score.</p>
+<div class="vx-tbl"><table><thead><tr><th>Q</th><th>The examiner asks</th><th>Marks for</th></tr></thead><tbody>${c.steps.map((s, k) => `<tr><td>${k + 1}</td><td>${esc(s.ask)}</td><td><ul>${(s.must || []).map(x => `<li>☐ ${esc(x)}</li>`).join('')}</ul></td></tr>`).join('')}</tbody></table></div>
+${dz.length ? `<div class="vx-danger"><b>Critical fails (any one fails the station):</b><ul>${dz.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}</details>`;
+}
 const vFocusRq = (D, k) => { const x = D.frames.focus.topics[k]; return (D.frames.rapid || []).filter(q => q.f ? q.f === k + 1 : !q.f && (x.rapid || []).includes(q.n)); };
 const vFocusOf = (D, q) => { const F = D.frames.focus; if (!F) return null; const k = q.f ? q.f - 1 : F.topics.findIndex(x => (x.rapid || []).includes(q.n)); return k < 0 ? null : { n: k + 1, name: F.topics[k].name }; };
 const vTopic = (D, c) => D.frames.focus ? (() => { const k = D.frames.focus.topics.findIndex(x => x.cases.includes(c.id)); if (k < 0) return null; const x = D.frames.focus.topics[k], live = x.cases.filter(id => D.byId[id]); return { n: k + 1, name: x.name, rq: vFocusRq(D, k), last: live[live.length - 1] === c.id, pt: (() => { const own = (x.pitch || []).filter(n => (c.topics || []).includes(n)); return (x.say ? [x.say] : []).concat((own.length ? own : x.say ? [] : x.pitch || []).map(n => vPitch(D, n))).filter(Boolean); })() }; })() : (D.frames.topics || []).find(t => t.n === (c.topics || [])[0]);
@@ -1600,6 +1610,7 @@ ${(s.must || []).length ? `<div class="vx-marks"><p class="eyebrow">The marks ar
 ${(s.danger || []).length ? `<div class="vx-danger"><b>Never (an unsafe answer fails the case):</b><ul>${s.danger.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
 </div>`; }).join('')}
 ${(c.pearls || []).length ? `<div class="card vx-pearls"><p class="eyebrow">Examiner favourites</p><ul>${c.pearls.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>` : ''}
+${vMarkSheet(c)}
 ${t && t.rq && t.rq.length ? `<details class="card vx-rq vx-trq"${t.last ? ' open' : ''}><summary>⚡ Also asked on ${esc(t.name)} (${t.rq.length}): say the answer, then open it</summary>${t.rq.map(q => `<details class="vx-rqi"><summary class="vx-rqq">${esc(q.q)}</summary><p class="vx-rqa">${esc(q.a)}</p><p class="small muted">${esc(q.src)}</p></details>`).join('')}</details>` : ''}
 ${(c.lectures || []).filter(l => tmeta(l)).length ? `<p class="small vx-more-l">Want more than the exam needs? The lecture${c.lectures.filter(l => tmeta(l)).length > 1 ? 's' : ''}: ${c.lectures.filter(l => tmeta(l)).map(l => `<a href="#t-${l}">${esc(tmeta(l).title)}</a>`).join(' · ')}</p>` : ''}
 ${(c.refs || []).length ? `<details class="vx-refs"><summary>References</summary><ul>${c.refs.map(r => `<li>${esc(r)}</li>`).join('')}</ul></details>` : ''}

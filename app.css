@@ -849,3 +849,7 @@ body.bare .lt-fab, body:has(#modal:not([hidden])) .lt-fab, body:has(.rail.open) 
 .vx-trq .vx-rqi > summary { cursor: pointer; list-style: none; } .vx-trq .vx-rqi > summary::-webkit-details-marker { display: none; }
 .vx-trq .vx-rqi > summary::before { content: '▸ '; color: var(--accent); } .vx-trq .vx-rqi[open] > summary::before { content: '▾ '; }
 .vx-more-l { margin: 10px 0; }
+.vx-msheet { margin: 14px 0; } .vx-msheet > summary { cursor: pointer; font-weight: 650; }
+.vx-msheet table { width: 100%; border-collapse: collapse; font-size: 14px; } .vx-msheet th, .vx-msheet td { border-top: 1px solid var(--line); padding: 6px 8px; vertical-align: top; text-align: left; }
+.vx-msheet td:first-child { width: 2em; font-weight: 650; } .vx-msheet ul { margin: 0; padding: 0; list-style: none; } .vx-msheet li { margin: 2px 0; }
+@media (max-width: 640px) { .vx-msheet td:nth-child(2) { min-width: 9em; } }
