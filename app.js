@@ -1458,7 +1458,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 /* ---------- one fixed order for every topic: pitch → cases → traps → quick questions (guide review, 21 Dec) ---------- */
 const vPitch = (D, n) => ((D.frames.pitches || []).find(p => p.n === n) || {}).pitch || '';
 const vRapid = (D, n) => (D.frames.rapid || []).filter(q => q.n === n);
-function vTraps(cs) { const seen = new Set(), out = []; cs.forEach(c => c.steps.forEach(s => (s.danger || []).forEach(x => { const k = x.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(/\s+/).slice(0, 5).join(' '); if (!seen.has(k)) { seen.add(k); out.push(x); } }))); return out; }
+function vTraps(cs) { const seen = new Set(), out = []; cs.forEach(c => c.steps.forEach(s => (s.danger || []).forEach(x => { const k = x.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(/\s+/).slice(0, 5).join(' '); if (!seen.has(k)) { seen.add(k); out.push({ x, c }); } }))); return out; }   // ticket 10: each trap keeps its case, so its situation shows
 const vPitchBox = p => p ? `<div class="vx-pitch"><p class="eyebrow">Say this first, in any case of this topic</p><p>${esc(p)}</p></div>` : '';
 
 /* ---------- learn first, then test (Raed, 21 Dec 2026: "study the cases first, then the simulator") ----------
@@ -1579,14 +1579,14 @@ async function vivaStudy(past) {   // past: only the real cases from previous ex
       const cs = order.filter(c => x.cases.includes(c.id)); if (!cs.length) return '';
       const r = cs.filter(c => vRead(c.id)).length, traps = vTraps(cs), rq = vFocusRq(D, k), pt = (x.say ? [x.say] : []).concat((x.pitch || []).map(n => vPitch(D, n))).filter(Boolean);
       return `<div class="vx-topic"><h3><span class="vx-tn">${k + 1}</span>${esc(x.name)} <small>${r}/${cs.length} read</small></h3>${pt.map(vPitchBox).join('')}<div class="vx-list">${cs.map(row).join('')}</div>
-${traps.length ? `<details class="vx-traps"><summary>⛔ Traps in this topic (${traps.length})</summary><ul>${traps.map(q => `<li>${esc(q)}</li>`).join('')}</ul></details>` : ''}
+${traps.length ? `<details class="vx-traps"><summary>⛔ Traps in this topic (${traps.length})</summary><ul class="vx-x">${traps.map(q => `<li>${esc(q.x)} <a class="small muted" href="#viva/s/${q.c.id}">(${esc(q.c.title)})</a></li>`).join('')}</ul></details>` : ''}
 ${rq.length ? `<details class="vx-rq"><summary>⚡ Quick questions for this topic (${rq.length})</summary>${rq.map(q => `<div class="vx-rqi"><p class="vx-rqq">${esc(q.q)}</p><p class="vx-rqa">${esc(q.a)}</p><p class="small muted">${esc(q.src)}</p></div>`).join('')}</details>` : ''}</div>`; }).join('')
     : (D.frames.sections || []).map(([k, name]) => {
     const ts = (D.frames.topics || []).filter(t => t.sec === k).map(t => { const cs = order.filter(c => (c.topics || [])[0] === t.n); if (!cs.length) return '';
       const r = cs.filter(c => vRead(c.id)).length;
       const traps = vTraps(cs), rq = vRapid(D, t.n);
       return `<div class="vx-topic"><h3><span class="vx-tn">${t.n}</span>${esc(t.name)} <small>${r}/${cs.length} read</small></h3>${vPitchBox(vPitch(D, t.n))}<div class="vx-list">${cs.map(row).join('')}</div>
-${traps.length ? `<details class="vx-traps"><summary>⛔ Traps in this topic (${traps.length})</summary><ul>${traps.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
+${traps.length ? `<details class="vx-traps"><summary>⛔ Traps in this topic (${traps.length})</summary><ul class="vx-x">${traps.map(q => `<li>${esc(q.x)} <a class="small muted" href="#viva/s/${q.c.id}">(${esc(q.c.title)})</a></li>`).join('')}</ul></details>` : ''}
 ${rq.length ? `<details class="vx-rq"><summary>⚡ Quick questions for this topic (${rq.length})</summary>${rq.map(q => `<div class="vx-rqi"><p class="vx-rqq">${esc(q.q)}</p><p class="vx-rqa">${esc(q.a)}</p><p class="small muted">${esc(q.src)}</p></div>`).join('')}</details>` : ''}</div>`; }).join('');
     return `<h2 class="vx-h2">${k}. ${esc(name)}</h2>${ts}`; }).join('');
   const rest = D.rest || [];
