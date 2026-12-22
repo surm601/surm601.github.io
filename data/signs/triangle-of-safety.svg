@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480" font-family="Arial, Helvetica, sans-serif">
+<defs>
+<marker id="ah-teal" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 z" fill="#0f6b5f"/></marker>
+<marker id="ah-red" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 z" fill="#b3261e"/></marker>
+<marker id="ah-dark" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 z" fill="#3a4a47"/></marker>
+<linearGradient id="fadeT-gv" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.146" stop-color="#fff" stop-opacity="1"/>
+<stop offset="0.875" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<mask id="fadeT" maskUnits="userSpaceOnUse" x="0" y="0" width="420" height="480">
+<rect x="0" y="0" width="420" height="480" fill="url(#fadeT-gv)"/></mask>
+<clipPath id="bodyT"><path d="M180,462.5 C177.1,452.1 167.9,422.1 162.5,400 C157.1,377.9 151.2,352.9 147.5,330 C143.8,307.1 140.8,282.5 140,262.5 C139.2,242.5 140.4,226.2 142.5,210 C144.6,193.8 148.8,179.2 152.5,165 C156.2,150.8 161.2,138.3 165,125 C168.8,111.7 173.3,98.3 175,85 C176.7,71.7 176.2,58.3 175,45 C173.8,31.7 170.4,18.3 167.5,5 C164.6,-8.3 159.2,-28.3 157.5,-35 L262.5,-35 C264.2,-29.2 268.8,-11.7 272.5,0 C276.2,11.7 280,22.9 285,35 C290,47.1 295.4,60.4 302.5,72.5 C309.6,84.6 318.3,96.7 327.5,107.5 C336.7,118.3 348.8,127.9 357.5,137.5 C366.2,147.1 373.8,155 380,165 C386.2,175 391,185.8 395,197.5 C399,209.2 401.9,223.3 403.8,235 C405.6,246.7 406.7,258.3 406.2,267.5 C405.8,276.7 404,278.3 401.2,290 C398.5,301.7 394,319.2 390,337.5 C386,355.8 380.4,379.2 377.5,400 C374.6,420.8 373.3,452.1 372.5,462.5 Z"/></clipPath>
+<linearGradient id="musG" gradientUnits="userSpaceOnUse" x1="0" y1="145" x2="0" y2="180"><stop offset="0" stop-color="#e9c2b6" stop-opacity="0"/><stop offset="1" stop-color="#e9c2b6" stop-opacity="0.55"/></linearGradient>
+</defs>
+<rect width="640" height="480" fill="#ffffff"/>
+<g mask="url(#fadeT)"><path d="M180,462.5 C177.1,452.1 167.9,422.1 162.5,400 C157.1,377.9 151.2,352.9 147.5,330 C143.8,307.1 140.8,282.5 140,262.5 C139.2,242.5 140.4,226.2 142.5,210 C144.6,193.8 148.8,179.2 152.5,165 C156.2,150.8 161.2,138.3 165,125 C168.8,111.7 173.3,98.3 175,85 C176.7,71.7 176.2,58.3 175,45 C173.8,31.7 170.4,18.3 167.5,5 C164.6,-8.3 159.2,-28.3 157.5,-35 L262.5,-35 C264.2,-29.2 268.8,-11.7 272.5,0 C276.2,11.7 280,22.9 285,35 C290,47.1 295.4,60.4 302.5,72.5 C309.6,84.6 318.3,96.7 327.5,107.5 C336.7,118.3 348.8,127.9 357.5,137.5 C366.2,147.1 373.8,155 380,165 C386.2,175 391,185.8 395,197.5 C399,209.2 401.9,223.3 403.8,235 C405.6,246.7 406.7,258.3 406.2,267.5 C405.8,276.7 404,278.3 401.2,290 C398.5,301.7 394,319.2 390,337.5 C386,355.8 380.4,379.2 377.5,400 C374.6,420.8 373.3,452.1 372.5,462.5 Z" fill="#f6efe8" stroke="none"/>
+<g clip-path="url(#bodyT)"><path d="M273.8,175 C277.7,180.8 289.4,198.8 297.5,210 C305.6,221.2 314.6,232.9 322.5,242.5 C330.4,252.1 338.3,260.4 345,267.5 C351.7,274.6 356.7,280.8 362.5,285 C368.3,289.2 377.1,291.2 380,292.5 L420,292.5 L420,150 L300,150 Z" fill="url(#musG)"/><path d="M273.8,175 C270.2,182.1 258.8,202.1 252.5,217.5 C246.2,232.9 241.2,247.5 236.2,267.5 C231.2,287.5 227.1,313.3 222.5,337.5 C217.9,361.7 212.1,391.7 208.8,412.5 C205.4,433.3 203.5,454.2 202.5,462.5 L115,462.5 L115,150 L245,150 Z" fill="url(#musG)"/>
+<path d="M132.5,147.5 C145,150 184.6,157.9 207.5,162.5 C230.4,167.1 249.2,170.8 270,175 C290.8,179.2 309.6,182.9 332.5,187.5 C355.4,192.1 395,200 407.5,202.5" fill="none" stroke="#6b7a77" stroke-width="2" opacity="0.45"/>
+<path d="M132.5,177.5 C145,180 184.6,187.9 207.5,192.5 C230.4,197.1 249.2,200.8 270,205 C290.8,209.2 309.6,212.9 332.5,217.5 C355.4,222.1 395,230 407.5,232.5" fill="none" stroke="#6b7a77" stroke-width="2" opacity="0.45"/>
+<path d="M132.5,208.7 C145,211.2 184.6,219.2 207.5,223.8 C230.4,228.3 249.2,232.1 270,236.2 C290.8,240.4 309.6,244.2 332.5,248.8 C355.4,253.3 395,261.2 407.5,263.8" fill="none" stroke="#6b7a77" stroke-width="2" opacity="0.45"/>
+<path d="M132.5,240 C145,242.5 184.6,250.4 207.5,255 C230.4,259.6 249.2,263.3 270,267.5 C290.8,271.7 309.6,275.4 332.5,280 C355.4,284.6 395,292.5 407.5,295" fill="none" stroke="#6b7a77" stroke-width="2" opacity="0.45"/>
+<path d="M132.5,271.2 C145,273.8 184.6,281.7 207.5,286.3 C230.4,290.8 249.2,294.6 270,298.8 C290.8,302.9 309.6,306.7 332.5,311.2 C355.4,315.8 395,323.8 407.5,326.2" fill="none" stroke="#6b7a77" stroke-width="2" opacity="0.45"/>
+<path d="M132.5,302.5 C145,305 184.6,312.9 207.5,317.5 C230.4,322.1 249.2,325.8 270,330 C290.8,334.2 309.6,337.9 332.5,342.5 C355.4,347.1 395,355 407.5,357.5" fill="none" stroke="#6b7a77" stroke-width="2" opacity="0.45"/>
+<path d="M132.5,333.8 C145,336.3 184.6,344.2 207.5,348.8 C230.4,353.3 249.2,357.1 270,361.3 C290.8,365.4 309.6,369.2 332.5,373.8 C355.4,378.3 395,386.2 407.5,388.8" fill="none" stroke="#6b7a77" stroke-width="2" opacity="0.45"/>
+</g>
+<path d="M180,462.5 C177.1,452.1 167.9,422.1 162.5,400 C157.1,377.9 151.2,352.9 147.5,330 C143.8,307.1 140.8,282.5 140,262.5 C139.2,242.5 140.4,226.2 142.5,210 C144.6,193.8 148.8,179.2 152.5,165 C156.2,150.8 161.2,138.3 165,125 C168.8,111.7 173.3,98.3 175,85 C176.7,71.7 176.2,58.3 175,45 C173.8,31.7 170.4,18.3 167.5,5 C164.6,-8.3 159.2,-28.3 157.5,-35" fill="none" stroke="#3a4a47" stroke-width="3"/>
+<path d="M372.5,462.5 C373.3,452.1 374.6,420.8 377.5,400 C380.4,379.2 386,355.8 390,337.5 C394,319.2 398.5,301.7 401.2,290 C404,278.3 405.8,276.7 406.2,267.5 C406.7,258.3 405.6,246.7 403.8,235 C401.9,223.3 399,209.2 395,197.5 C391,185.8 386.2,175 380,165 C373.8,155 366.2,147.1 357.5,137.5 C348.8,127.9 336.7,118.3 327.5,107.5 C318.3,96.7 309.6,84.6 302.5,72.5 C295.4,60.4 290,47.1 285,35 C280,22.9 276.2,11.7 272.5,0 C268.8,-11.7 264.2,-29.2 262.5,-35" fill="none" stroke="#3a4a47" stroke-width="3"/>
+</g>
+<path d="M235,137.5 Q265,190 300,135" fill="none" stroke="#3a4a47" stroke-width="2" opacity="0.6"/>
+<circle cx="404.2" cy="267.5" r="5.5" fill="#d9b9a6" stroke="#3a4a47" stroke-width="2"/>
+<path d="M273.8,175 C277.7,180.8 289.4,198.8 297.5,210 C305.6,221.2 314.6,232.9 322.5,242.5 C330.4,252.1 341.2,263.3 345,267.5 L236.2,267.5 L236.2,267.5 C239,259.2 246.2,232.9 252.5,217.5 C258.8,202.1 270.2,182.1 273.8,175 Z" fill="#0f6b5f" fill-opacity="0.26" stroke="none"/>
+<path d="M273.8,175 C277.7,180.8 289.4,198.8 297.5,210 C305.6,221.2 314.6,232.9 322.5,242.5 C330.4,252.1 338.3,260.4 345,267.5 C351.7,274.6 356.7,280.8 362.5,285 C368.3,289.2 377.1,291.2 380,292.5" fill="none" stroke="#3a4a47" stroke-width="3"/>
+<path d="M273.8,175 C270.2,182.1 258.8,202.1 252.5,217.5 C246.2,232.9 241.2,247.5 236.2,267.5 C231.2,287.5 227.1,313.3 222.5,337.5 C217.9,361.7 212.1,391.7 208.8,412.5 C205.4,433.3 203.5,454.2 202.5,462.5" fill="none" stroke="#3a4a47" stroke-width="3"/>
+<path d="M236.2,267.5 L396.2,267.5" stroke="#0f6b5f" stroke-width="3.5" stroke-dasharray="10 8"/>
+<path d="M270,200 L270,430" stroke="#0f6b5f" stroke-width="2.5" stroke-dasharray="10 8" opacity="0.7"/>
+<path d="M276.2,242.2 L296.2,262.2" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
+<path d="M276.2,262.2 L296.2,242.2" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
+<path d="M276.2,242.2 L296.2,262.2" stroke="#0f6b5f" stroke-width="5.5" stroke-linecap="round"/>
+<path d="M276.2,262.2 L296.2,242.2" stroke="#0f6b5f" stroke-width="5.5" stroke-linecap="round"/>
+<text x="16" y="44" font-size="22" font-weight="normal" text-anchor="start" fill="#1d2b28" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" paint-order="stroke">Arm up, hand</text>
+<text x="16" y="70" font-size="22" font-weight="normal" text-anchor="start" fill="#1d2b28" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" paint-order="stroke">behind head</text>
+<path d="M110,260 L187.5,305" fill="none" stroke="#1d2b28" stroke-width="2" stroke-linecap="round"/>
+<text x="16" y="256" font-size="22" font-weight="normal" text-anchor="start" fill="#1d2b28" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" paint-order="stroke">Latissimus</text>
+<text x="16" y="282" font-size="22" font-weight="normal" text-anchor="start" fill="#1d2b28" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" paint-order="stroke">dorsi</text>
+<text x="418.2" y="274.5" font-size="22" font-weight="normal" text-anchor="start" fill="#1d2b28" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" paint-order="stroke">Nipple level</text>
+<path d="M452,318 L370,232.5" fill="none" stroke="#1d2b28" stroke-width="2" stroke-linecap="round"/>
+<text x="452" y="330" font-size="22" font-weight="normal" text-anchor="start" fill="#1d2b28" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" paint-order="stroke">Pectoralis</text>
+<text x="452" y="356" font-size="22" font-weight="normal" text-anchor="start" fill="#1d2b28" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" paint-order="stroke">major</text>
+<path d="M256.2,322.2 L282.2,264.2" fill="none" stroke="#1d2b28" stroke-width="2" stroke-linecap="round"/>
+<text x="252.2" y="344.2" font-size="22" font-weight="normal" text-anchor="middle" fill="#1d2b28" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" paint-order="stroke">Insert here</text>
+<text x="280" y="438" font-size="28" font-weight="bold" text-anchor="middle" fill="#1d2b28" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" paint-order="stroke">Triangle of safety</text>
+<rect x="426" y="14" width="198" height="240" rx="14" fill="#ffffff" stroke="#c3cfcb" stroke-width="2"/>
+<rect x="442" y="28" width="18" height="182" fill="#f6efe8" stroke="#3a4a47" stroke-width="2"/>
+<rect x="486" y="28" width="66" height="182" fill="#e9c2b6" fill-opacity="0.6" stroke="none"/>
+<path d="M568,28 L568,210" stroke="#8a7362" stroke-width="2.5"/>
+<ellipse cx="519" cy="60" rx="28" ry="29" fill="#efe6d6" stroke="#9a8b72" stroke-width="2.5"/>
+<text x="519" y="67" font-size="20" font-weight="normal" text-anchor="middle" fill="#1d2b28">Rib</text>
+<ellipse cx="519" cy="178" rx="28" ry="29" fill="#efe6d6" stroke="#9a8b72" stroke-width="2.5"/>
+<text x="519" y="185" font-size="20" font-weight="normal" text-anchor="middle" fill="#1d2b28">Rib</text>
+<circle cx="536" cy="93" r="5.5" fill="#4a6fa5" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="536" cy="107" r="5.5" fill="#c46a4f" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="536" cy="121" r="5.5" fill="#d1ad3a" stroke="#ffffff" stroke-width="1.5"/>
+<text x="546" y="99" font-size="18" font-weight="bold" text-anchor="start" fill="#4a6fa5">V</text>
+<text x="546" y="113" font-size="18" font-weight="bold" text-anchor="start" fill="#c46a4f">A</text>
+<text x="546" y="127" font-size="18" font-weight="bold" text-anchor="start" fill="#8a6d10">N</text>
+<rect x="432" y="131" width="170" height="16" rx="8" fill="#e2f1ee" stroke="#0f6b5f" stroke-width="3"/>
+<path d="M548,139 L596,139" fill="none" stroke="#0f6b5f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-teal)"/>
+<text x="525" y="240" font-size="22" font-weight="normal" text-anchor="middle" fill="#1d2b28" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" paint-order="stroke">Just above rib</text>
+</svg>

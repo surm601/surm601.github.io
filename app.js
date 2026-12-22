@@ -1357,15 +1357,22 @@ function vRefRx() {
   (VD.frames.scores || []).forEach(s => { try { sc.push({ s, re: new RegExp('(^|[^A-Za-z])(' + s.match.join('|') + ')(?![a-z])', 'g') }); } catch (e) { /* a bad pattern skips that card only */ } });
   const UNIT = '×\\s?10[⁹⁶¹²³]+/L|×\\s?10\\^?\\d+/L|mmol/L|µmol/L|umol/L|mg/dL|g/dL|g/L|U/L|IU/L|mg/L|ng/mL|µg/L|ug/L|ng/L|pmol/L|mIU/L|mU/L|mIU/mL|pg/mL|U/mL|kU/L|/mm³|/mm3|/µL|fL|mm/h|mm/hr|mL/min(?:/1\\.73\\s?m²)?|nmol/L|mEq/L|kPa|mmHg|mL/kg/h|mL/h|%|seconds|mL(?: every hour| per hour| an hour|/day|/24 ?h| in 24 hours)?';
   (VD.frames.labs || []).forEach(l => { try { lab.push({ l, re: new RegExp('(?:' + l.match + ')(?:\\s*\\([^)]{1,12}\\))?\\s*(?:of|is|was|were|at|:|=)?\\s*(?<val>[<>≤≥]?\\s?\\d[\\d,]*(?:\\.\\d+)?(?:\\s?[–-]\\s?\\d[\\d,]*(?:\\.\\d+)?)?(?!\\d|\\.\\d))(?<unit>\\s*(?:' + UNIT + '))?', 'g') }); } catch (e) { /* skip */ } });
-  VRX = { sc, lab, byId: Object.fromEntries((VD.frames.scores || []).map(s => [s.id, s])) };
+  const sg = [];   // clinical signs with pictures (ticket 12, 22 Dec): their names in a case become buttons
+  (VD.frames.signs || []).forEach(g => { try { sg.push({ g, re: new RegExp('(^|[^A-Za-z])(' + g.match + ')(?![a-z])', 'gi') }); } catch (e) { /* skip a bad pattern */ } });
+  VRX = { sc, lab, sg, byId: Object.fromEntries((VD.frames.scores || []).map(s => [s.id, s])), sgById: Object.fromEntries((VD.frames.signs || []).map(g => [g.id, g])) };
   return VRX;
 }
+const VSGU = new WeakMap();
 function vAnnot(root, o) {   // o.score: score names → buttons; o.lab: lab values → normal range after the value
   const R = vRefRx(); if (!R || !root) return;
   const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement && n.parentElement.closest('button, a, .vx-nr, .vx-ref, summary, script, style') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   const nodes = []; while (tw.nextNode()) nodes.push(tw.currentNode);
   nodes.forEach(n => {
     const t = n.nodeValue, hits = [];
+    if (o.score && (R.sg || []).length) {   // a sign becomes a button once per question (or stem, pitch, quick question), not at every mention
+      const pe = n.parentElement, box = pe.closest('.vx-sq, .vx-mark, .vx-core') || pe.closest('.vx-stem, .vx-pitch, .vx-rqi, .vx-pearls, .vx-given, .vx-sgc, .vx-ak > li, tr') || pe.closest('li, p') || root, used = VSGU.get(box) || new Set(); VSGU.set(box, used);
+      R.sg.forEach(({ g, re }) => { re.lastIndex = 0; let m; while ((m = re.exec(t))) { if (!m[2]) { re.lastIndex++; continue; } if (used.has(g.id)) break; used.add(g.id); const st = m.index + m[1].length; hits.push({ st, en: st + m[2].length, g }); break; } });
+    }
     if (o.score) R.sc.forEach(({ s, re }) => { re.lastIndex = 0; let m; while ((m = re.exec(t))) { if (!m[2]) { re.lastIndex++; continue; } const st = m.index + m[1].length; hits.push({ st, en: st + m[2].length, s }); } });
     if (o.lab) R.lab.forEach(({ l, re }) => { re.lastIndex = 0; let m; while ((m = re.exec(t))) { const u = ((m.groups && m.groups.unit) || '').trim().replace(/\s+/g, ' '); const r = (l.ranges && (l.ranges[u] || l.ranges[u.replace(/\s/g, '')])) || l.default; if (r) hits.push({ st: m.index + m[0].length, en: m.index + m[0].length, r }); if (!m[0].length) re.lastIndex++; } });
     if (!hits.length) return;
@@ -1374,6 +1381,7 @@ function vAnnot(root, o) {   // o.score: score names → buttons; o.lab: lab val
     hits.forEach(h => {
       if (h.st < pos) return;
       frag.append(t.slice(pos, h.st));
+      if (h.g) { const b = document.createElement('button'); b.type = 'button'; b.className = 'vx-sign'; b.dataset.sign = h.g.id; b.title = 'See ' + h.g.name; b.textContent = t.slice(h.st, h.en); frag.append(b); pos = h.en; return; }
       if (h.s) { const b = document.createElement('button'); b.type = 'button'; b.className = 'vx-ref'; b.dataset.ref = h.s.id; b.title = 'Open the ' + h.s.name + ' table'; b.textContent = t.slice(h.st, h.en); frag.append(b); pos = h.en; }
       else { const sp = document.createElement('span'); sp.className = 'vx-nr'; sp.textContent = ' (normal ' + h.r + ')'; frag.append(sp); pos = h.st; }
     });
@@ -1415,6 +1423,17 @@ function vRefOpen(id, btn) {
   if (id === 'gcs' && btn) { const box = btn.closest('.vx-card, .vx-sq, .vx-mark, .vx-core') || btn.parentElement; vGcsMark(md.el, (box ? box.textContent : '') + ' ' + ctx); }
   $$('a', md.el).forEach(a => a.addEventListener('click', () => { $('#modal').hidden = true; }));
 }
+function vSignHTML(g, full) {
+  const fig = (src, alt, cr, pg, sh) => src ? `<figure class="vx-sgf"><img src="${esc(src)}" alt="${esc(alt || g.name)}" loading="lazy" onerror="this.closest('figure').innerHTML='<p class=&quot;small muted&quot;>The picture could not load here.</p>'"><figcaption>${sh ? `<span class="vx-sgsh">${esc(sh)}</span>` : ''}<span class="small muted">${pg ? `<a href="${esc(pg)}" target="_blank" rel="noopener">${esc(cr || 'Source')}</a>` : esc(cr || '')}</span></figcaption></figure>` : '';
+  return `<div class="vx-sgc">${full ? `<p class="eyebrow">Clinical sign</p><h2>${esc(g.name)}</h2>` : ''}${fig(g.img, g.alt, g.credit, g.page, g.shows)}${fig(g.img2, g.alt2, g.credit2, g.page2, g.shows2)}
+<p><b>How:</b> ${esc(g.how)}</p><p><b>Positive:</b> ${esc(g.positive)}</p>${g.src ? `<p class="small muted">${esc(g.src)}</p>` : ''}</div>`;
+}
+function vSignOpen(id) {
+  const R = vRefRx(), g = R && R.sgById[id]; if (!g) return;
+  const md = modal(vSignHTML(g, true) + `<div class="row" style="margin-top:12px"><button class="btn pri" data-close>Got it</button><a class="btn" href="#viva/ref">All signs</a></div>`);
+  md.el.classList.add('vx-sgm'); vAbbr(md.el); $$('a[href^="#"]', md.el).forEach(a => a.addEventListener('click', () => { $('#modal').hidden = true; }));
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.vx-sign'); if (!b) return; e.preventDefault(); e.stopPropagation(); vSignOpen(b.dataset.sign); }, true);
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.vx-ref'); if (!b) return; e.preventDefault(); e.stopPropagation(); vRefOpen(b.dataset.ref, b); }, true);
 
 async function vivaRef() {
@@ -1424,6 +1443,7 @@ async function vivaRef() {
 <input class="vx-rsearch" id="vxRs" type="search" placeholder="Find a score or a test (e.g. GCS, Alvarado, potassium)…" autocomplete="off">
 <h2 class="vx-h2">Scores, classifications and criteria <small class="muted">${sc.length}</small></h2>
 <div id="vxRl">${sc.map(s => `<details class="card vx-rd" data-id="${esc(s.id)}" data-q="${esc((s.name + ' ' + s.id).toLowerCase())}"><summary>${esc(s.name)}</summary>${vRefCard(s, '', '')}</details>`).join('')}</div>
+${(D.frames.signs || []).length ? `<h2 class="vx-h2" id="signs">Clinical signs <small class="muted">${D.frames.signs.length}</small></h2><div>${D.frames.signs.map(g => `<details class="card vx-rd" data-q="${esc(g.name.toLowerCase())}"><summary>${esc(g.name)}</summary>${vSignHTML(g, false)}</details>`).join('')}</div>` : ''}
 <h2 class="vx-h2" id="labs">Normal ranges (adults) <small class="muted">${labs.length}</small></h2>
 <p class="small muted">Typical adult reference ranges; each lab's own range can differ slightly.</p>
 <div class="vx-tbl"><table class="vx-labs"><thead><tr><th>Test</th><th>Normal range</th><th>Other units</th></tr></thead><tbody>${labs.map(l => { const other = Object.entries(l.ranges || {}).map(([, r]) => r).filter(r => r !== l.default); return `<tr data-q="${esc((l.name + ' ' + l.id).toLowerCase())}"><td>${esc(l.name)}</td><td>${esc(l.default)}</td><td>${esc([...new Set(other)].join(' · '))}</td></tr>`; }).join('')}</tbody></table></div>

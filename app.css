@@ -857,3 +857,10 @@ body.bare .lt-fab, body:has(#modal:not([hidden])) .lt-fab, body:has(.rail.open) 
 .vx-msl { margin: 6px 0 0; } .vx-msl label { display: flex; gap: 6px; align-items: flex-start; cursor: pointer; } .vx-mss { margin: 8px 0; }
 .vx-ak { padding-left: 1.4em; } .vx-ak > li { margin: 10px 0; } .vx-akq { margin: 0 0 4px; font-weight: 650; } .vx-aka p { margin: 0; }
 .vx-msheet input[type=checkbox] { appearance: auto; -webkit-appearance: checkbox; width: 16px; height: 16px; min-width: 16px; margin: 3px 0 0; border-radius: 3px; flex: none; }
+.vx-sign { all: unset; cursor: pointer; color: var(--accent); border-bottom: 1.5px solid var(--accent); font-weight: 600; }
+.vx-sign::after { content: ' 🖼'; font-size: .8em; }
+.vx-sgm { text-align: left; width: min(640px, 100%); } .vx-sgc h2 { font-size: 24px; }
+.vx-sgf { margin: 10px 0; } .vx-sgf img { display: block; max-width: 100%; max-height: 48vh; margin: 0 auto; border-radius: 10px; background: #fff; }
+.vx-sgf figcaption { text-align: center; margin-top: 4px; }
+.vx-sgm .vx-sgc p { color: var(--fg); margin: 0 0 8px; } .vx-sgm .vx-sgc p.small { color: var(--muted); }
+.vx-sgf figcaption { display: grid; gap: 2px; } .vx-sgsh { font-size: 14px; color: var(--fg); }
