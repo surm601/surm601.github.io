@@ -1482,12 +1482,28 @@ function vOrder(D) {   // study order: the 29 viva topics in the list's order (P
 // the case's own examiner marking sheet (22 Dec, modelled on the department's mock-viva forms): every named point is a mark,
 // any "Never" item fails the station whatever the score
 function vMarkSheet(c) {
+  // Raed 22 Dec 17:06: two forms per case. (1) a blank form to test yourself: say the answer, reveal that question's marks, tick
+  // what you said, get a score; (2) the filled form: the short answer to say for each question, nothing more.
   const n = c.steps.reduce((a, s) => a + (s.must || []).length, 0), dz = [...new Set(c.steps.flatMap(s => s.danger || []))];
   if (!n) return '';
-  return `<details class="card vx-msheet"><summary>📝 The examiner's marking sheet for this case (${n} marks${dz.length ? ` · ${dz.length} critical fail${dz.length > 1 ? 's' : ''}` : ''})</summary>
-<p class="small muted">How the examiner marks: each named point below earns its mark when you say it, even if you say it before its question; vague headings earn nothing. Any critical fail fails the station, whatever the score.</p>
-<div class="vx-tbl"><table><thead><tr><th>Q</th><th>The examiner asks</th><th>Marks for</th></tr></thead><tbody>${c.steps.map((s, k) => `<tr><td>${k + 1}</td><td>${esc(s.ask)}</td><td><ul>${(s.must || []).map(x => `<li>☐ ${esc(x)}</li>`).join('')}</ul></td></tr>`).join('')}</tbody></table></div>
-${dz.length ? `<div class="vx-danger"><b>Critical fails (any one fails the station):</b><ul>${dz.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}</details>`;
+  const fails = dz.length ? `<div class="vx-danger"><b>✗ Critical fails: any one fails the station</b><ul class="vx-x">${dz.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+  return `<details class="card vx-msheet" data-ms><summary>📝 Test yourself on the marking sheet (${n} marks)</summary>
+<p class="small muted">Read each question, say your answer aloud, then open its marks and tick what you said. Each named point is a mark; vague headings earn nothing.</p>
+<div class="vx-tbl"><table><thead><tr><th>Q</th><th>The examiner asks</th><th>Marks</th></tr></thead><tbody>${c.steps.map((s, k) => `<tr><td>${k + 1}</td><td>${esc(s.ask)}</td><td><button type="button" class="btn sm" data-msq="${k}">I said it: show the ${(s.must || []).length} marks</button><ul class="vx-msl" data-msl="${k}" hidden>${(s.must || []).map(x => `<li><label><input type="checkbox" data-msc> ${esc(x)}</label></li>`).join('')}</ul></td></tr>`).join('')}</tbody></table></div>
+${dz.length ? `<p><label><input type="checkbox" data-msf> I said or did one of the critical fails</label></p>` : ''}
+<p class="vx-mss"><b data-mst>0 / ${n}</b> <span class="small muted" data-msv>Tick the points you said.</span></p>
+<details class="vx-more"><summary>See the critical fails</summary>${fails}</details></details>
+<details class="card vx-msheet vx-akey"><summary>✅ The filled form: what to say for each question</summary>
+<ol class="vx-ak">${c.steps.map(s => `<li><p class="vx-akq">${esc(s.ask)}</p><div class="vx-aka">${s.core || s.answer}</div></li>`).join('')}</ol>${fails}</details>`;
+}
+function vMarkSheetWire(root) {   // the self-test form: reveal per question, live score
+  const ms = $('[data-ms]', root); if (!ms) return;
+  const n = $$('[data-msc]', ms).length;
+  const upd = () => { const got = $$('[data-msc]:checked', ms).length, f = $('[data-msf]', ms) && $('[data-msf]', ms).checked;
+    $('[data-mst]', ms).textContent = `${got} / ${n}`;
+    $('[data-msv]', ms).textContent = f ? 'Critical fail: the station is failed whatever the score. Read the case again.' : got / n >= 0.8 ? 'Above expectations.' : got / n >= 0.5 ? 'As expected: add the missing points.' : got ? 'Below expectation: read the case again aloud.' : 'Tick the points you said.'; };
+  ms.addEventListener('click', e => { const b = e.target.closest('[data-msq]'); if (!b) return; $(`[data-msl="${b.dataset.msq}"]`, ms).hidden = false; b.remove(); });
+  ms.addEventListener('change', upd);
 }
 const vFocusRq = (D, k) => { const x = D.frames.focus.topics[k]; return (D.frames.rapid || []).filter(q => q.f ? q.f === k + 1 : !q.f && (x.rapid || []).includes(q.n)); };
 const vFocusOf = (D, q) => { const F = D.frames.focus; if (!F) return null; const k = q.f ? q.f - 1 : F.topics.findIndex(x => (x.rapid || []).includes(q.n)); return k < 0 ? null : { n: k + 1, name: F.topics[k].name }; };
@@ -1607,7 +1623,7 @@ ${f.heads.length ? `<div class="vx-heads sm">${f.heads.map((h, j) => `<span><i>$
 ${s.core && s.answer ? `<details class="vx-more" open><summary>If the examiner pushes: the fuller answer</summary><div>${s.answer}</div></details>` : ''}
 ${vScriptBtns(s)}
 ${(s.must || []).length ? `<div class="vx-marks"><p class="eyebrow">The marks are for</p><ul>${s.must.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-${(s.danger || []).length ? `<div class="vx-danger"><b>Never (an unsafe answer fails the case):</b><ul>${s.danger.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+${(s.danger || []).length ? `<div class="vx-danger"><b>✗ Unsafe: saying or doing any of these fails the case</b><ul class="vx-x">${s.danger.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
 </div>`; }).join('')}
 ${(c.pearls || []).length ? `<div class="card vx-pearls"><p class="eyebrow">Examiner favourites</p><ul>${c.pearls.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>` : ''}
 ${vMarkSheet(c)}
@@ -1617,6 +1633,7 @@ ${(c.refs || []).length ? `<details class="vx-refs"><summary>References</summary
 <div class="vx-sheetbar"><button class="btn pri" id="vxRd">✓ I read it${n ? ' again' : ''}${next ? ': next case' : ''}</button><a class="btn" href="#viva/c/${c.id}">Test me on this case</a>${prev ? `<a class="btn" href="#viva/s/${prev.id}">← Previous</a>` : ''}</div>
 </div>`;
   vAnnotAll($('.vx-sheet'), false, c);
+  vMarkSheetWire($('.vx-sheet'));
   $('#vxRd').onclick = () => { const first = !vRead(id); vMarkRead(id); if (first) award(2, 'Viva case studied'); toast(`Read ${vRead(id) === 1 ? 'once' : vRead(id) + ' times'}`); location.hash = next ? '#viva/s/' + next.id : '#viva/study'; };
 }
 

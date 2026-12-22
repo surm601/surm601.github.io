@@ -853,3 +853,7 @@ body.bare .lt-fab, body:has(#modal:not([hidden])) .lt-fab, body:has(.rail.open) 
 .vx-msheet table { width: 100%; border-collapse: collapse; font-size: 14px; } .vx-msheet th, .vx-msheet td { border-top: 1px solid var(--line); padding: 6px 8px; vertical-align: top; text-align: left; }
 .vx-msheet td:first-child { width: 2em; font-weight: 650; } .vx-msheet ul { margin: 0; padding: 0; list-style: none; } .vx-msheet li { margin: 2px 0; }
 @media (max-width: 640px) { .vx-msheet td:nth-child(2) { min-width: 9em; } }
+.vx-x { list-style: none; padding-left: 0; } .vx-x li { position: relative; padding-left: 1.4em; } .vx-x li::before { content: '✗'; position: absolute; left: 0; font-weight: 700; color: var(--bad); }
+.vx-msl { margin: 6px 0 0; } .vx-msl label { display: flex; gap: 6px; align-items: flex-start; cursor: pointer; } .vx-mss { margin: 8px 0; }
+.vx-ak { padding-left: 1.4em; } .vx-ak > li { margin: 10px 0; } .vx-akq { margin: 0 0 4px; font-weight: 650; } .vx-aka p { margin: 0; }
+.vx-msheet input[type=checkbox] { appearance: auto; -webkit-appearance: checkbox; width: 16px; height: 16px; min-width: 16px; margin: 3px 0 0; border-radius: 3px; flex: none; }
