@@ -583,6 +583,7 @@ async function route(soft) {
     else if (h === 'viva') await vivaHome();
     else if (h === 'viva/learn' || h.startsWith('viva/learn#') || h === 'viva/frames') await vivaLearn();
     else if (h === 'viva/study' || h === 'viva/study/past') await vivaStudy(h.endsWith('/past'));
+    else if (h === 'viva/sheet') await vivaQuick();
     else if (h === 'viva/ref') await vivaRef();
     else if (h === 'viva/rapid') await vivaRapid();
     else if (h === 'viva/test' || h === 'viva/test/past') { if (h.endsWith('/past')) LS.set('surm601:vf', 'past'); await vivaTest(); }
@@ -642,6 +643,7 @@ function homeView() {
   const mis = Object.values(S.q).filter(x => !x.c).length;
   const acc = st.answered ? st.correct / st.answered : 0;
   main.innerHTML = `<div class="wrap">
+<div class="card qs-home"><span class="qs-home-i" aria-hidden="true">📄</span><div class="qs-home-t"><b class="ui">Quick viva sheet: all 12 topics</b><small>What to say in every case, when to give what, and every procedure with its cases.</small></div><div class="qs-home-b"><a class="btn pri" href="#viva/sheet">Open</a>${qsBtn('')}</div></div>
 <section class="hero">
  <div class="hero-top"><div><p class="hello">${greet()}${firstName() ? ', ' + esc(firstName()) : ''}</p><h1>${st.done === 0 ? 'Let’s scrub in.' : st.status === 'On track' ? 'You’re on track.' : st.status === 'Finished' ? 'Course complete.' : 'Keep the pace up.'}</h1>
   <div class="rankline"><span class="insignia">${rk.ab}</span><div><b>${esc(rk.name)}</b>${st.xp.toLocaleString()} XP${rk.next ? ` · ${(rk.next - st.xp).toLocaleString()} to ${esc(rk.nextName)}` : ''}</div></div>
@@ -1440,6 +1442,18 @@ function vSignOpen(id) {
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.vx-sign'); if (!b) return; e.preventDefault(); e.stopPropagation(); vSignOpen(b.dataset.sign); }, true);
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.vx-ref'); if (!b) return; e.preventDefault(); e.stopPropagation(); vRefOpen(b.dataset.ref, b); }, true);
+
+/* ---------- the quick viva sheet (Raed, 24 Dec 2026): one page for the 12 topics + procedures, tappable abbreviations, PDF download. Source: work/onepage ---------- */
+const QS_PDF = 'data/SURM601-OSCE-quick-viva-sheet.pdf';
+const qsBtn = c => `<a class="btn ${c}" href="${QS_PDF}?v=${encodeURIComponent(CFG.build || 'dev')}" download="SURM601 OSCE - Quick viva sheet and procedures - 12 topics.pdf">⬇ Download PDF</a>`;
+async function vivaQuick() {
+  await vivaData();
+  const q = await fetch(`data/sheet.json?v=${encodeURIComponent(CFG.build || 'dev')}`).then(r => { if (!r.ok) throw new Error('sheet ' + r.status); return r.json(); });
+  main.innerHTML = `<div class="col vx"><p class="crumb"><a href="#viva">← Viva practice</a></p>
+<div class="ph"><p class="eyebrow">Last look before the OSCE</p><h1>Quick viva sheet</h1><p class="lead">What you say in every case, when to add fluids, blood or antibiotics and when not to, and which procedure fits which case. Read the cases first. Tap an underlined abbreviation for its meaning.</p><p>${qsBtn('pri')}</p></div>
+<div class="qs" id="qs">${q.html}</div><p>${qsBtn('')}</p></div>`;
+  vAbbr($('#qs'), q.abbr, 'sheet');
+}
 
 async function vivaRef() {
   const D = await vivaData(), sc = (D.frames.scores || []).slice().sort((a, b) => a.name.localeCompare(b.name)), labs = D.frames.labs || [];

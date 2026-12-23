@@ -869,3 +869,14 @@ body.bare .lt-fab, body:has(#modal:not([hidden])) .lt-fab, body:has(.rail.open) 
 .vx-msheet [data-msq] { white-space: nowrap; }
 /* viva cases: the same counter as the lectures (Raed, 23 Dec); there is no side column there, so the pill shows at every width */
 @media (min-width: 1241px) { body.lt-on.lt-viva .lt-fab { display: grid; } }
+
+/* quick viva sheet (24 Dec 2026) */
+.qs-home { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; border: 2px solid var(--accent); }
+.qs-home-i { font-size: 30px; } .qs-home-t { flex: 1 1 220px; display: flex; flex-direction: column; gap: 2px; } .qs-home-t small { color: var(--muted); } .qs-home-b { display: flex; gap: 8px; flex-wrap: wrap; }
+.qs h2 { margin: 26px 0 10px; font-size: 19px; } .qs-t { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 12px; }
+.qs table { width: 100%; border-collapse: collapse; margin: 0; font-size: 14.5px; line-height: 1.45; } .qs th, .qs td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); } .qs tr:last-child td { border-bottom: 0; }
+.qs td:first-child { font-weight: 700; } .qs-s { font-weight: 400; color: var(--muted); font-size: 13px; } .qs td.no b { color: var(--bad); } .qs table.m { min-width: 760px; }
+.qs .x { margin-top: 18px; padding: 12px 14px; border: 2px solid var(--bad); border-radius: 12px; }
+@media (max-width: 640px) { .qs table.n, .qs table.n tbody, .qs table.p, .qs table.p tbody, .qs table.n tr, .qs table.p tr, .qs table.n td, .qs table.p td { display: block; width: auto; } .qs table.n tr:first-child:has(th) { display: none; } .qs table.n td, .qs table.p td { border: 0; padding: 4px 12px; } .qs table.n tr, .qs table.p tr { padding: 8px 0; border-bottom: 1px solid var(--line); } .qs table.n td.no::before { content: "Not / careful: "; font-weight: 700; } .qs table.m, .qs table.m tbody, .qs table.m tr, .qs table.m td { display: block; min-width: 0; width: auto; text-align: left; } .qs table.m tr:first-child { display: none; } .qs table.m tr { padding: 8px 0; border-bottom: 1px solid var(--line); } .qs table.m td { border: 0; padding: 3px 12px; }
+ .qs table.m td:nth-child(n+2)::before { font-weight: 700; color: var(--muted); } .qs table.m td:nth-child(2)::before { content: "ABCDE: "; } .qs table.m td:nth-child(3)::before { content: "Fluid: "; } .qs table.m td:nth-child(4)::before { content: "Antibiotic: "; } .qs table.m td:nth-child(5)::before { content: "Say: "; } .qs table.m td:nth-child(6)::before { content: "Definitive: "; } }
+.qs .q { padding: 0; margin: 0; border: 0; background: none; box-shadow: none; }
