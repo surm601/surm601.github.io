@@ -1449,9 +1449,20 @@ const qsBtn = c => `<a class="btn ${c}" href="${QS_PDF}?v=${encodeURIComponent(C
 async function vivaQuick() {
   await vivaData();
   const q = await fetch(`data/sheet.json?v=${encodeURIComponent(CFG.build || 'dev')}`).then(r => { if (!r.ok) throw new Error('sheet ' + r.status); return r.json(); });
-  main.innerHTML = `<div class="col vx"><p class="crumb"><a href="#viva">← Viva practice</a></p>
-<div class="ph"><p class="eyebrow">Last look before the OSCE</p><h1>Quick viva sheet</h1><p class="lead">What you say in every case, when to add fluids, blood or antibiotics and when not to, and which procedure fits which case. Read the cases first. Tap an underlined abbreviation for its meaning.</p><p>${qsBtn('pri')}</p></div>
-<div class="qs" id="qs">${q.html}</div><p>${qsBtn('')}</p></div>`;
+  const tabs = [['qs1', 'The order'], ['qs2', 'When yes, when no'], ['qs3', '12 topics'], ['qs4', 'General procedures'], ['qs5', 'Special procedures']];
+  main.innerHTML = `<div class="col vx qs-w"><p class="crumb"><a href="#viva">← Viva practice</a></p>
+<div class="qs-hero"><p class="eyebrow">Last look before the OSCE</p><h1>Quick viva sheet</h1><p class="lead">What to say in every case, when to give what, and which procedure fits. Read the cases first. Tap any underlined abbreviation.</p>${qsBtn('')}</div>
+<nav class="qs-nav" aria-label="Parts of the sheet">${tabs.map((t, i) => `<button type="button" data-t="${t[0]}"${i ? '' : ' class="on"'}>${t[1]}</button>`).join('')}</nav>
+<div class="qs" id="qs">${q.html}</div><p style="margin-top:24px">${qsBtn('pri')}</p></div>`;
+  const nav = $('.qs-nav'), tb = $('.topbar'), off = () => (tb && getComputedStyle(tb).position !== 'static' && tb.offsetHeight ? tb.offsetHeight : 0);
+  nav.style.top = off() + 'px';
+  nav.addEventListener('click', e => { const b = e.target.closest('button'); if (b) scrollTo({ top: $('#' + b.dataset.t).getBoundingClientRect().top + scrollY - off() - nav.offsetHeight - 4 }); });
+  const mark = () => {
+    if (!document.body.contains(nav)) { removeEventListener('scroll', mark); return; }
+    let cur = tabs[0][0]; tabs.forEach(t => { if ($('#' + t[0]).getBoundingClientRect().top < off() + nav.offsetHeight + 60) cur = t[0]; });
+    $$('button', nav).forEach(b => { const on = b.dataset.t === cur; if (on && !b.classList.contains('on')) nav.scrollTo({ left: b.offsetLeft - 40, behavior: 'smooth' }); b.classList.toggle('on', on); });
+  };
+  addEventListener('scroll', mark, { passive: true });
   vAbbr($('#qs'), q.abbr, 'sheet');
 }
 
