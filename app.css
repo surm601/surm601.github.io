@@ -867,3 +867,5 @@ body.bare .lt-fab, body:has(#modal:not([hidden])) .lt-fab, body:has(.rail.open) 
 .vx-msstem { background: var(--sunk); border-radius: 10px; padding: 10px 12px; margin: 10px 0; } .vx-msstem p { margin: 0 0 6px; }
 .vx-msgiv { margin-top: 6px; padding: 6px 8px; border-left: 3px solid var(--accent); background: rgba(15,107,95,.06); font-size: 14px; } .vx-msgiv p { margin: 2px 0; }
 .vx-msheet [data-msq] { white-space: nowrap; }
+/* viva cases: the same counter as the lectures (Raed, 23 Dec); there is no side column there, so the pill shows at every width */
+@media (min-width: 1241px) { body.lt-on.lt-viva .lt-fab { display: grid; } }

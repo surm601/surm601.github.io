@@ -1212,30 +1212,35 @@ function ltCommit(force) {   // move whole confirmed seconds into the saved stat
   }
   if (LT.uns && (force || LT.uns >= 120) && Sync.on()) { LT.uns = 0; Sync.dirty = true; }   // the 1-minute sync loop sends it
 }
-function ltStart(id) {
-  const now = Date.now(), same = id === LT.prev && now - LT.stopAt < 30 * 60000;   // essentials ↔ full detail keeps the sitting
+function ltStart(id) {   // id: a lecture id, or 'v:' + a viva case id (Raed, 23 Dec: the same counter on the viva cases)
+  const now = Date.now(), same = id === LT.prev && now - LT.stopAt < 30 * 60000;   // essentials ↔ full detail (or study ↔ test) keeps the sitting
   if (!same) { LT.sit = 0; LT.man = false; }
   Object.assign(LT, { id, conf: 0, pend: 0, idle: false, act: now, last: now });
   ltPaint();
 }
+const ltViva = () => !!(LT.id && LT.id.startsWith('v:'));
 function ltStop() { if (!LT.id) return; ltCommit(true); Object.assign(LT, { prev: LT.id, stopAt: Date.now(), id: null, pend: 0, conf: 0 }); ltPaint(); }
 function ltVals() {
   const u = (LT.conf + LT.pend) / 1000;
   return { tot: sumDev(S.tm[LT.id]) + u, sit: LT.sit + u, day: sumDev(S.st[dkey()]) + u };
 }
 function ltSide() {   // wide screens: top of the right-hand column
-  return `<div class="lt-side lt-box"><h4>Time on this lecture</h4><div class="lt-big"><i class="lt-dot" aria-hidden="true"></i><span role="timer" data-lt="tot">00:00</span></div>
-<dl><div><dt>This sitting</dt><dd data-lt="sit">00:00</dd></div><div><dt>Today, all lectures</dt><dd data-lt="day">00:00</dd></div></dl>
+  return `<div class="lt-side lt-box"><h4 data-lt-h>Time on this lecture</h4><div class="lt-big"><i class="lt-dot" aria-hidden="true"></i><span role="timer" data-lt="tot">00:00</span></div>
+<dl><div><dt>This sitting</dt><dd data-lt="sit">00:00</dd></div><div><dt>Today, all study</dt><dd data-lt="day">00:00</dd></div></dl>
 <div class="lt-row"><span class="lt-st"><span data-lt="st"></span></span><button type="button" class="btn sm" data-lt-act="pause">❚❚ Pause</button></div>
 ${SC_ON ? '<a class="lt-sc" data-ltsc href="#atelier"><span aria-hidden="true">🏛</span><span>Its marble part</span><b data-ltscv>0%</b></a>' : ''}</div>`;
 }
 function ltPaint() {
-  const on = !!(LT.id && S); document.body.classList.toggle('lt-on', on);
+  const on = !!(LT.id && S); document.body.classList.toggle('lt-on', on); document.body.classList.toggle('lt-viva', on && ltViva());
   if (!on) { const m = $('#ltMore'); if (m && !m.hidden) { m.hidden = true; $('#ltFab .lt-pill').setAttribute('aria-expanded', 'false'); } return; }
   const v = ltVals(), st = LT.man ? 'man' : LT.idle ? 'idle' : 'run';
   $$('[data-lt]').forEach(e => { const k = e.dataset.lt; e.textContent = k === 'st' ? (st === 'run' ? 'Counting' : st === 'man' ? 'Paused' : 'Paused · no activity') : ltFmt(v[k]); });
   $$('.lt-box').forEach(b => { if (b.dataset.st !== st) b.dataset.st = st; });
   $$('[data-lt-act="pause"]').forEach(b => { b.textContent = LT.man ? '▶ Resume' : '❚❚ Pause'; b.setAttribute('aria-pressed', String(LT.man)); });
+  const vv = ltViva(), what = vv ? 'case' : 'lecture';
+  $$('[data-lt-h]').forEach(e => { e.textContent = 'Time on this ' + what; }); $$('[data-lt-l]').forEach(e => { e.textContent = 'This ' + what; });
+  $$('.lt-pill').forEach(e => e.setAttribute('aria-label', `Time on this ${what}. Tap for details`));
+  if (vv) return;
   const sc = scLec(LT.id), smid = (tmeta(LT.id) || {}).module;
   $$('[data-ltscv]').forEach(e => { e.textContent = sc.done ? (sc.pol >= 1 ? 'polished' : 'gold') : Math.round(sc.p * 100) + '% carved'; });
   $$('[data-ltsc]').forEach(a => { a.setAttribute('href', '#atelier/' + smid); });
@@ -1258,11 +1263,11 @@ setInterval(() => {
 }, 1000);
 (() => {   // narrower screens: a small pill on the right, above the report button; tap it for details
   const b = document.createElement('div'); b.id = 'ltFab'; b.className = 'lt-fab lt-box';
-  b.innerHTML = `<div class="lt-more" id="ltMore" hidden><p class="lt-h">Time on this lecture</p>
-<dl><div><dt>This lecture</dt><dd data-lt="tot">00:00</dd></div><div><dt>This sitting</dt><dd data-lt="sit">00:00</dd></div><div><dt>Today, all lectures</dt><dd data-lt="day">00:00</dd></div></dl>
+  b.innerHTML = `<div class="lt-more" id="ltMore" hidden><p class="lt-h" data-lt-h>Time on this lecture</p>
+<dl><div><dt data-lt-l>This lecture</dt><dd data-lt="tot">00:00</dd></div><div><dt>This sitting</dt><dd data-lt="sit">00:00</dd></div><div><dt>Today, all study</dt><dd data-lt="day">00:00</dd></div></dl>
 <div class="lt-row"><span class="lt-st"><i class="lt-dot" aria-hidden="true"></i><span data-lt="st"></span></span><button type="button" class="btn sm" data-lt-act="pause">❚❚ Pause</button></div>
 ${SC_ON ? '<a class="lt-sc" data-ltsc href="#atelier"><span aria-hidden="true">🏛</span><span>Its marble part</span><b data-ltscv>0%</b></a>' : ''}
-<p class="lt-note">Counts while this lecture is open and you are active. Stops when you leave the page, switch apps, or after 5 minutes without scrolling or touching.</p></div>
+<p class="lt-note">Counts while this page is open and you are active. Stops when you leave the page, switch apps, or after 5 minutes without scrolling or touching.</p></div>
 <button type="button" class="lt-pill" aria-expanded="false" aria-controls="ltMore" aria-label="Time on this lecture. Tap for details"><i class="lt-dot" aria-hidden="true"></i><span role="timer" data-lt="tot">00:00</span></button>`;
   document.body.appendChild(b);
   const more = $('#ltMore', b), pill = $('.lt-pill', b), shut = () => { more.hidden = true; pill.setAttribute('aria-expanded', 'false'); };
@@ -1627,6 +1632,7 @@ ${rest.length && !past ? `<h2 class="vx-h2">More cases (beyond the 29 topics)</h
 async function vivaSheet(id) {
   const D = await vivaData(), c = D.byId[id], order = vOrder(D);
   if (!c) { main.innerHTML = `<div class="col"><p class="crumb"><a href="#viva/study">← Study the cases</a></p><h1>Case not found</h1></div>`; return; }
+  ltStart('v:' + id); cleanup.push(ltStop);
   const i = order.indexOf(c), prev = order[i - 1], next = order[i + 1], t = vTopic(D, c), n = vRead(id);
   main.innerHTML = `<div class="col vx vx-sheet"><p class="crumb"><a href="#viva/study">← Study the cases</a>${t ? ` · ${t.n}. ${esc(t.name)}` : ''}</p>
 <p class="eyebrow">${esc(c.system)} · ${c.kind === 'long' ? 'Long case' : 'Short case'}${c.source ? ' · <span class="vx-asked">real past case</span>' : ''}</p><h1>${esc(c.title)}</h1>
@@ -1715,6 +1721,7 @@ function vivaDrill(D, prev) {
 async function vivaCase(id) {
   const D = await vivaData(), c = D.byId[id];
   if (!c) { main.innerHTML = `<div class="col"><p class="crumb"><a href="#viva">← Viva practice</a></p><h1>Case not found</h1></div>`; return; }
+  ltStart('v:' + id); cleanup.push(ltStop);
   const ex = LS.get('surm601:vxExam') === '1';
   vStart(c, { exam: ex, hint: !vSt(id) });
   vivaDraw();
